@@ -240,7 +240,11 @@ export async function buildFilterQuery(filter, group, advancedFilterData = {}) {
   // Initialize the filter query
   const baseFilter = [];
   // Area search: if areaSearch is present, add regex filter for area (case-insensitive)
-  if (advancedFilterData.areaSearch && typeof advancedFilterData.areaSearch === "string" && advancedFilterData.areaSearch.trim() !== "") {
+  if (
+    advancedFilterData.areaSearch &&
+    typeof advancedFilterData.areaSearch === "string" &&
+    advancedFilterData.areaSearch.trim() !== ""
+  ) {
     baseFilter.push({
       area: { $regex: advancedFilterData.areaSearch.trim(), $options: "i" },
     });
@@ -2636,9 +2640,19 @@ function addPersonalInfoFilters(baseFilter, advancedFilterData) {
 
   personalInfoFields.forEach((field) => {
     if (advancedFilterData[field]) {
-      baseFilter.push({
-        [field]: { $regex: advancedFilterData[field], $options: "i" },
-      });
+      // For name fields (fname, lname, mname, sname), use exact matching
+      if (["fname", "lname", "mname", "sname"].includes(field)) {
+        baseFilter.push({
+          [field]: {
+            $regex: new RegExp(`^${advancedFilterData[field]}$`, "i"),
+          },
+        });
+      } else {
+        // For other fields, keep partial matching
+        baseFilter.push({
+          [field]: { $regex: advancedFilterData[field], $options: "i" },
+        });
+      }
     }
   });
 }
