@@ -973,14 +973,7 @@ const Edit = ({ rowData, onClose, onEditSuccess, mode = "edit" }) => {
         donorid: rowData?.donorid || "",
       });
     }
-  }, [
-    rowData,
-    mode,
-    subscriptionMode,
-    hasRole,
-    hasUserSelectedSubscriptionType,
-    selectedRole,
-  ]);
+  }, [rowData, mode, hasRole, hasUserSelectedSubscriptionType, selectedRole]);
 
   // Also update the WMM subscription data useEffect
   useEffect(() => {
