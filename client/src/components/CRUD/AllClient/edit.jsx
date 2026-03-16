@@ -3186,16 +3186,12 @@ const Edit = ({ rowData, onClose, onEditSuccess, mode = "edit" }) => {
       const hasFirstName =
         typeof effectiveClient.fname === "string" &&
         effectiveClient.fname.trim() !== "";
-      const hasLastName =
-        typeof effectiveClient.lname === "string" &&
-        effectiveClient.lname.trim() !== "";
       const hasCompany =
         typeof effectiveClient.company === "string" &&
         effectiveClient.company.trim() !== "";
 
       if (!hasCompany) {
         if (!hasFirstName) errors.push("First name is required");
-        if (!hasLastName) errors.push("Last name is required");
       }
 
       // Check for required area code
