@@ -1213,18 +1213,80 @@ export const generateChecklistHTML = (
         })
         .filter(Boolean); // Remove null values
 
-      // Add the ID as the first column
-      const idColumn = `<td class="checklist-data" style="width: 50px; border-right: 1px solid #ccc;">${row.original.id}</td>`;
+      // Create ID column with SPACK and RTS on new lines
+      let idContent = `<div style="font-weight: bold;">${row.original.id}</div>`;
+
+      if (row.original.spack) {
+        idContent += `<div style="color: red; font-weight: bold; margin-top: 2px;">SPACK</div>`;
+      }
+
+      if (row.original.rtsCount) {
+        idContent += `<div style="color: orange; font-weight: bold; margin-top: 2px;">RTS: ${row.original.rtsCount}</div>`;
+      }
+
+      const idColumn = `<td class="checklist-data" style="width: 100px; border-right: 1px solid #ccc; vertical-align: top;">${idContent}</td>`;
+
       const servicesList = deriveServices(row.original);
       const servicesHtml = servicesList.length
         ? servicesList.map((s) => String(s)).join("<br>")
         : "";
       const servicesColumn = `<td class="checklist-data" style="text-align: center; width: 50px; border-right: 1px solid #ccc;">${servicesHtml}</td>`;
 
-      // Combine Client Name, Address, and Contact Info into one column
-      const clientName = columns
+      // Get client name from column
+      let clientName = columns
         .find((col) => col.id === "Client Name")
         ?.accessorFn(row.original);
+
+      // FIXED: Parse the client name to extract just the actual name
+      let cleanNamePart = "";
+      let cleanTypePart = "";
+
+      if (clientName) {
+        // Split by <br> tags
+        const parts = clientName.split("<br>");
+
+        // Look for the part that contains "Name:"
+        const namePart = parts.find((part) => part.includes("Name:"));
+        if (namePart) {
+          // Extract the name after "Name:"
+          cleanNamePart = namePart.replace(/Name:\s*/i, "").trim();
+        }
+
+        // Look for the part that contains "Type:"
+        const typePart = parts.find((part) => part.includes("Type:"));
+        if (typePart) {
+          cleanTypePart = typePart.replace(/Type:\s*/i, "").trim();
+        }
+
+        // If no "Name:" found, try to get the first part that doesn't contain special markers
+        if (!cleanNamePart) {
+          const possibleNamePart = parts.find(
+            (part) =>
+              !part.includes("Spack:") &&
+              !part.includes("RTS:") &&
+              !part.includes("Company:") &&
+              !part.includes("Type:"),
+          );
+          if (possibleNamePart) {
+            cleanNamePart = possibleNamePart.trim();
+          }
+        }
+      }
+
+      // If we still don't have a name, build it manually
+      if (!cleanNamePart) {
+        const title = row.original.title || "";
+        const fname = row.original.fname || "";
+        const mname = row.original.mname || "";
+        const lname = row.original.lname || "";
+        const sname = row.original.sname || "";
+
+        const nameParts = [title, fname, mname, lname, sname].filter(
+          (part) => part && part.trim() !== "",
+        );
+
+        cleanNamePart = nameParts.length > 0 ? nameParts.join(" ") : "";
+      }
 
       const address = columns
         .find((col) => col.id === "Address")
@@ -1234,18 +1296,50 @@ export const generateChecklistHTML = (
         .find((col) => col.id === "Contact Info")
         ?.accessorFn(row.original);
 
-      // Extract the type part from the clientName
-      const [namePart, typePart] = (clientName || "").split("<br>");
+      // Clean contact info to remove any RTS/SPACK text
+      let cleanContactInfo = contactInfo ? contactInfo : "";
+      cleanContactInfo = cleanContactInfo
+        .replace(/RTS:?\s*\d*\s*/gi, "")
+        .trim();
+      cleanContactInfo = cleanContactInfo.replace(/RTS\s*/gi, "").trim();
+      cleanContactInfo = cleanContactInfo.replace(/SPACK\s*/gi, "").trim();
 
-      // Combine the data
-      const combinedData = [
-        namePart,
-        address ? `<span style="font-size: 11px;">${address}</span>` : "",
-        contactInfo,
-        typePart ? `<br><strong>${typePart}</strong>` : "",
-      ]
-        .filter(Boolean)
-        .join(", ");
+      // Get company name if available
+      const company = row.original.company || "";
+
+      // Combine the data with proper formatting
+      const combinedParts = [];
+
+      if (cleanNamePart) {
+        combinedParts.push(cleanNamePart);
+      }
+
+      if (company) {
+        combinedParts.push(
+          `<span style="font-style: italic;">${company}</span>`,
+        );
+      }
+
+      if (address) {
+        // Format address to be more readable
+        const formattedAddress = address.replace(/\n/g, ", ");
+        combinedParts.push(
+          `<span style="font-size: 11px;">${formattedAddress}</span>`,
+        );
+      }
+
+      if (cleanContactInfo) {
+        combinedParts.push(cleanContactInfo);
+      }
+
+      if (cleanTypePart) {
+        combinedParts.push(`<br><strong>${cleanTypePart}</strong>`);
+      }
+
+      const combinedData =
+        combinedParts.length > 0
+          ? combinedParts.join(", ")
+          : "No client information available";
 
       // Add the combined data as a single column
       const combinedColumn = `<td class="checklist-data" style="width: 600px; border-right: 1px solid #ccc;">${combinedData}</td>`;
