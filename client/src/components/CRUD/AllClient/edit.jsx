@@ -1082,7 +1082,8 @@ const Edit = ({ rowData, onClose, onEditSuccess, mode = "edit" }) => {
       if (subscriptionData.length > 0) {
         const latestSubscription =
           subscriptionData[subscriptionData.length - 1];
-        setSelectedSubscription(latestSubscription);
+        // Use the selectSubscription function to properly set all fields
+        selectSubscription(latestSubscription);
       } else {
         // Clear selected subscription if no data for this type
         setSelectedSubscription({
@@ -1098,10 +1099,21 @@ const Edit = ({ rowData, onClose, onEditSuccess, mode = "edit" }) => {
           donorid: "",
           paymtref: "",
         });
+        // Clear form fields
+        setFormData((prev) => ({
+          ...prev,
+          subscriptionStart: "",
+          subscriptionEnd: "",
+          subStartMonth: "",
+          subStartDay: "",
+          subStartYear: "",
+          subEndMonth: "",
+          subEndDay: "",
+          subEndYear: "",
+        }));
       }
     }
   }, [formData.subscriptionType, mode, rowData, subscriptionMode]);
-
   // Convert subsclass names to IDs after subclasses are loaded
   useEffect(() => {
     if (subclasses.length > 0 && rowData) {
@@ -2066,7 +2078,24 @@ const Edit = ({ rowData, onClose, onEditSuccess, mode = "edit" }) => {
       }
     }
 
-    // Handle MM/DD/YYYY format
+    // Handle MM/DD/YYYY or MM/DD/YY format
+    if (dateString.includes("/")) {
+      const parts = dateString.split("/");
+      if (parts.length === 3) {
+        let year = parts[2];
+        // Handle two-digit year (MM/DD/YY)
+        if (year.length === 2) {
+          year = year < 50 ? `20${year}` : `19${year}`;
+        }
+        return {
+          month: parts[0].padStart(2, "0"),
+          day: parts[1].padStart(2, "0"),
+          year: year,
+        };
+      }
+    }
+
+    // Handle M/D/YYYY format (single digit month/day)
     if (dateString.includes("/")) {
       const parts = dateString.split("/");
       if (parts.length === 3) {
@@ -2813,10 +2842,20 @@ const Edit = ({ rowData, onClose, onEditSuccess, mode = "edit" }) => {
     };
     initialSubscriptionSnapshotRef.current = subscriptionSnapshot;
 
+    // Format dates for display
+    const formattedStartDate = subscription.subsdate
+      ? `${subsdateParts.month}/${subsdateParts.day}/${subsdateParts.year}`
+      : "";
+    const formattedEndDate = subscription.enddate
+      ? `${enddateParts.month}/${enddateParts.day}/${enddateParts.year}`
+      : "";
+
     // Update roleSpecificData with all subscription fields
     setRoleSpecificData((prev) => ({
       ...prev,
       ...subscription,
+      subsdate: formattedStartDate,
+      enddate: formattedEndDate,
       subsdateMonth: subsdateParts.month,
       subsdateDay: subsdateParts.day,
       subsdateYear: subsdateParts.year,
@@ -2828,12 +2867,8 @@ const Edit = ({ rowData, onClose, onEditSuccess, mode = "edit" }) => {
     // Update formData for consistency
     setFormData((prev) => ({
       ...prev,
-      subscriptionStart: subscription.subsdate
-        ? `${subsdateParts.month}/${subsdateParts.day}/${subsdateParts.year}`
-        : "",
-      subscriptionEnd: subscription.enddate
-        ? `${enddateParts.month}/${enddateParts.day}/${enddateParts.year}`
-        : "",
+      subscriptionStart: formattedStartDate,
+      subscriptionEnd: formattedEndDate,
       subStartMonth: subsdateParts.month,
       subStartDay: subsdateParts.day,
       subStartYear: subsdateParts.year,
