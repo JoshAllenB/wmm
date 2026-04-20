@@ -37,18 +37,21 @@ const Edit = ({ rowData, onEditSuccess, onClose, onDeleteSuccess }) => {
 
   const handleSubmit = async (e) => {
     e.preventDefault();
-    console.log("Submitting form data:", formData);
+    // Trim whitespace from all fields before submitting
+    const trimmedData = {
+      id: formData.id.trim(),
+      name: formData.name.trim(),
+      description: formData.description.trim(),
+    };
     try {
       const response = await axios.put(
-        `http://${import.meta.env.VITE_IP_ADDRESS}:3001/util/subclass-edit/${
-          rowData.id
-        }`,
-        { ...formData, newId: formData.id },
+        `http://${import.meta.env.VITE_IP_ADDRESS}:3001/util/subclass-edit/${rowData.id}`,
+        { ...trimmedData, newId: trimmedData.id },
         {
           headers: {
             Authorization: `Bearer ${localStorage.getItem("accessToken")}`,
           },
-        }
+        },
       );
       console.log("Response from server:", response.data);
       if (response.data.success) {

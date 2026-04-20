@@ -27,10 +27,16 @@ const Add = ({ fetchSubclasses }) => {
 
   const handleSubmit = async (e) => {
     e.preventDefault();
+    // Trim whitespace from all fields before submitting
+    const trimmedData = {
+      id: formData.id.trim(),
+      name: formData.name.trim(),
+      description: formData.description.trim(),
+    };
     try {
       await axios.post(
         `http://${import.meta.env.VITE_IP_ADDRESS}:3001/util/subclass-add`,
-        formData,
+        trimmedData,
         {
           headers: {
             Authorization: `Bearer ${localStorage.getItem("accessToken")}`,
