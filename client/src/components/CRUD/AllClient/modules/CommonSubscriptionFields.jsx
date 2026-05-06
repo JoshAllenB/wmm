@@ -8,7 +8,7 @@ const CommonSubscriptionFields = ({
   handleRoleSpecificChange,
   months,
 }) => {
-  // Function to calculate end date with April/May always treated as one month
+  // Function to calculate end date with April/May always treated as one billing period
   const calculateEndDate = () => {
     const { subStartMonth, subStartDay, subStartYear, subscriptionFreq } =
       formData;
@@ -31,43 +31,34 @@ const CommonSubscriptionFields = ({
 
     let currentMonth = startMonth;
     let currentYear = startYear;
-    let monthsRemaining = frequency;
 
-    // If starting in April or May, treat as April/May (single month)
-    // This means if we start in May, we're already in the April/May period
+    // If starting in May, normalize to April since April/May is one billing period
     if (currentMonth === 5) {
-      currentMonth = 4; // Normalize May to April for calculation
+      currentMonth = 4;
     }
 
-    // Count the starting month (April/May counts as one month)
-    if (monthsRemaining > 0) {
-      monthsRemaining--;
-    }
-
-    // Add remaining months, skipping May (since April/May was already counted as one)
-    while (monthsRemaining > 0) {
+    // Add (frequency - 1) periods forward, treating April/May as a single billing period
+    for (let i = 0; i < frequency - 1; i++) {
       currentMonth++;
 
-      // Skip May since April/May were already counted together
+      // Skip May - April/May counts as one period, so we jump from April (4) to June (6)
       if (currentMonth === 5) {
-        currentMonth = 6; // Skip May and move to June
+        currentMonth = 6;
       }
 
+      // Handle year rollover
       if (currentMonth > 12) {
         currentMonth = 1;
         currentYear++;
       }
-
-      monthsRemaining--;
     }
 
-    // End date should always be in the final month (never May if we started in April/May)
-    // Ensure we never end in May - if we calculated May, it means an error occurred
+    // Safety check: end date should never fall in May
     if (currentMonth === 5) {
-      currentMonth = 6; // Safety check: should not end in May
+      currentMonth = 4;
     }
 
-    // Handle day overflow
+    // Handle day overflow for months with fewer days
     const daysInMonth = new Date(currentYear, currentMonth, 0).getDate();
     const endDay = Math.min(startDay, daysInMonth);
 
