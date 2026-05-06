@@ -17,31 +17,41 @@ dotenv.config();
 
 /**
  * Converts month/year to date objects for filtering
- * Includes special case handling for May as per original Excel formula
+ * Includes special case handling for April/May as a combined billing period
  * @param {number} month - Month (1-12)
  * @param {number} year - Year (e.g., 2025)
  * @returns {Object} Date objects for report
  */
 function getReportDates(month, year) {
   let startOfMonth;
+  let endOfMonth;
+  let reportLabel;
 
-  // Special case for May (month 5) as specified in cell A6 formula
-  if (month === 5) {
-    // For May, use the last day of April as the start date
-    startOfMonth = new Date(year, 4, 0); // Last day of April
+  // Special case for April/May (months 4 and 5) - treated as one billing period
+  if (month === 4 || month === 5) {
+    // Both April and May reports should cover April 1 - May 31
+    // This ensures April and May subscriptions are counted together
+    startOfMonth = new Date(year, 3, 1); // April 1
+    endOfMonth = new Date(year, 4, 31, 23, 59, 59); // May 31
+    reportLabel = "April/May"; // Label both months as April/May
   } else {
-    // For all other months, use the first day of the month
+    // For all other months, use the first and last day of that month
     startOfMonth = new Date(year, month - 1, 1);
+    endOfMonth = new Date(year, month, 0, 23, 59, 59);
+    reportLabel = new Date(year, month - 1, 1).toLocaleString('en-US', { month: 'long' });
   }
 
-  // Create end of month (last day)
-  const endOfMonth = new Date(year, month, 0, 23, 59, 59);
-
-  // Format dates for regex matching (needed for string date fields)
-  const monthRegex = new RegExp(`^(${month})/\\d{1,2}/${year}`);
+  // Format dates for regex matching (supports both April and May dates when reporting on either month)
+  let monthRegex;
+  if (month === 4 || month === 5) {
+    // For April/May report, match both April (4) and May (5) dates
+    monthRegex = new RegExp(`^([45])/\\d{1,2}/${year}`);
+  } else {
+    monthRegex = new RegExp(`^(${month})/\\d{1,2}/${year}`);
+  }
 
   console.log(
-    `Report period: ${startOfMonth.toDateString()} to ${endOfMonth.toDateString()}`
+    `Report period (${reportLabel} ${year}): ${startOfMonth.toDateString()} to ${endOfMonth.toDateString()}`
   );
 
   return { startOfMonth, endOfMonth, monthRegex };
@@ -159,6 +169,27 @@ async function processMonthlyDistribution(
     // Step 1: Retrieve all required data in parallel
     sendProgressUpdate("Retrieving data from database...");
 
+    // Build the query for subscriptions added in this period
+    // For April/May (months 4 and 5), include both months since they're one billing period
+    let addDateQuery;
+    if (month === 4 || month === 5) {
+      // For April/May report, get subscriptions added in either April or May
+      addDateQuery = {
+        adddate: {
+          $gte: `${year}-04-01`,
+          $lte: `${year}-05-31`,
+        },
+      };
+    } else {
+      // For all other months, get subscriptions added in that specific month
+      addDateQuery = {
+        adddate: {
+          $gte: `${year}-${String(month).padStart(2, "0")}-01`,
+          $lte: `${year}-${String(month).padStart(2, "0")}-31`,
+        },
+      };
+    }
+
     const [
       clients,
       allSubscriptions,
@@ -168,12 +199,7 @@ async function processMonthlyDistribution(
       ClientModel.find({}).lean(),
       WmmModel.find({}).lean(),
       ComplimentaryModel.find({}).lean(),
-      WmmModel.find({
-        adddate: {
-          $gte: `${year}-${String(month).padStart(2, "0")}-01`,
-          $lte: `${year}-${String(month).padStart(2, "0")}-31`,
-        },
-      }).lean(),
+      WmmModel.find(addDateQuery).lean(),
     ]);
 
     sendProgressUpdate(
@@ -962,8 +988,8 @@ async function generateExcelReport(reportData, outputPath) {
     const yearNum = parseInt(reportData.year, 10); // Ensure year is a number
     const monthName = monthNames[monthNum - 1]; // month is 1-12, array is 0-11
 
-    // Special case: for May (month 5), use "April/May" as the month label in the Excel sheet
-    const monthLabel = monthNum === 5 ? "April/May" : monthName;
+    // Special case: for April (4) and May (5), use "April/May" as the month label
+    const monthLabel = (monthNum === 4 || monthNum === 5) ? "April/May" : monthName;
 
     setCellValue("A9", `For the issue of ${monthLabel} ${yearNum}`);
     worksheet.getCell("A9").font = { bold: true, size: 14 };
