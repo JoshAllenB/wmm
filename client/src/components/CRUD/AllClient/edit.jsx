@@ -230,7 +230,9 @@ const Edit = ({ rowData, onClose, onEditSuccess, mode = "edit" }) => {
   };
 
   // Track if we're editing an existing subscription or adding a new one
-  const [subscriptionMode, setSubscriptionMode] = useState("add");
+  const [subscriptionMode, setSubscriptionMode] = useState(
+    rowData ? "edit" : "add",
+  );
   const [selectedSubscription, setSelectedSubscription] = useState({
     subsdate: "",
     enddate: "",
@@ -874,13 +876,39 @@ const Edit = ({ rowData, onClose, onEditSuccess, mode = "edit" }) => {
 
       // Only populate subscription data if subscriptionMode is "edit"
       if (subscriptionMode === "edit") {
+        // Determine the subscription type and get the first record to extract frequency
+        let firstRecord = null;
+        let subscriptionType = rowData.subscriptionType || "WMM";
+
+        if (subscriptionType === "Promo" && rowData.promoData) {
+          const promoRecords = rowData.promoData.records || rowData.promoData;
+          firstRecord = Array.isArray(promoRecords) && promoRecords.length > 0
+            ? promoRecords[promoRecords.length - 1]  // Get most recent (last)
+            : null;
+        } else if (subscriptionType === "Complimentary" && rowData.complimentaryData) {
+          const compRecords = rowData.complimentaryData.records || rowData.complimentaryData;
+          firstRecord = Array.isArray(compRecords) && compRecords.length > 0
+            ? compRecords[compRecords.length - 1]
+            : null;
+        } else if (rowData.wmmData) {
+          const wmmRecords = rowData.wmmData.records || rowData.wmmData;
+          firstRecord = Array.isArray(wmmRecords) && wmmRecords.length > 0
+            ? wmmRecords[wmmRecords.length - 1]  // Get most recent (last)
+            : null;
+        }
+
+        // Get subscription frequency from the record's subsyear field
+        const subscriptionFreq = firstRecord?.subsyear
+          ? String(firstRecord.subsyear)
+          : rowData.subscriptionFreq || "";
+
         // Initialize subscription fields with values from rowData
         setFormData((prev) => ({
           ...prev,
-          subscriptionFreq: rowData.subscriptionFreq || "",
+          subscriptionFreq,
           subscriptionStart: rowData.subscriptionStart || "",
           subscriptionEnd: rowData.subscriptionEnd || "",
-          subsclass: rowData.subsclass || "",
+          subsclass: firstRecord?.subsclass || rowData.subsclass || "",
         }));
 
         // Initialize role-specific data
@@ -973,7 +1001,14 @@ const Edit = ({ rowData, onClose, onEditSuccess, mode = "edit" }) => {
         donorid: rowData?.donorid || "",
       });
     }
-  }, [rowData, mode, hasRole, hasUserSelectedSubscriptionType, selectedRole]);
+  }, [
+    rowData,
+    mode,
+    hasRole,
+    hasUserSelectedSubscriptionType,
+    selectedRole,
+    subscriptionMode,
+  ]);
 
   // Also update the WMM subscription data useEffect
   useEffect(() => {
@@ -2630,6 +2665,7 @@ const Edit = ({ rowData, onClose, onEditSuccess, mode = "edit" }) => {
           subEndDay: enddateParts.day,
           subEndYear: enddateParts.year,
           subsclass: firstRecord.subsclass || "",
+          subscriptionFreq: firstRecord.subsyear ? String(firstRecord.subsyear) : "",
         }));
 
         // Set the selected subscription to the first (most recent) record
