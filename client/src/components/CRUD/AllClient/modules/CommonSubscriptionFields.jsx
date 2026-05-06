@@ -33,18 +33,24 @@ const CommonSubscriptionFields = ({
     let currentYear = startYear;
     let monthsRemaining = frequency;
 
-    // Count the starting month
+    // If starting in April or May, treat as April/May (single month)
+    // This means if we start in May, we're already in the April/May period
+    if (currentMonth === 5) {
+      currentMonth = 4; // Normalize May to April for calculation
+    }
+
+    // Count the starting month (April/May counts as one month)
     if (monthsRemaining > 0) {
       monthsRemaining--;
     }
 
-    // Add remaining months, skipping May entirely
+    // Add remaining months, skipping May (since April/May was already counted as one)
     while (monthsRemaining > 0) {
       currentMonth++;
 
-      // Always skip May (April/May are treated as one month)
+      // Skip May since April/May were already counted together
       if (currentMonth === 5) {
-        currentMonth = 6; // Skip from April to June
+        currentMonth = 6; // Skip May and move to June
       }
 
       if (currentMonth > 12) {
@@ -53,6 +59,12 @@ const CommonSubscriptionFields = ({
       }
 
       monthsRemaining--;
+    }
+
+    // End date should always be in the final month (never May if we started in April/May)
+    // Ensure we never end in May - if we calculated May, it means an error occurred
+    if (currentMonth === 5) {
+      currentMonth = 6; // Safety check: should not end in May
     }
 
     // Handle day overflow
