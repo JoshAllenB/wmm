@@ -12,8 +12,6 @@ import AreaModel from "../models/area.mjs";
 import TypesModel from "../models/types.mjs";
 import PrintLabelModel from "../models/print.mjs";
 import LabelModel from "../models/labels.mjs";
-// Import escpos modules for dot matrix printing
-import escpos from "escpos";
 // Import printer discovery functions
 import { discoverAllPrinters } from "../utils/printer-discovery.mjs";
 // We'll use dynamic imports for specific adapters when needed
