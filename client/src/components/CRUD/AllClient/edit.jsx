@@ -2927,14 +2927,41 @@ const Edit = ({ rowData, onClose, onEditSuccess, mode = "edit" }) => {
       const endDate = parseDate(subscription.enddate);
 
       if (startDate && endDate) {
-        const diffMonths =
-          (endDate.getFullYear() - startDate.getFullYear()) * 12 +
-          (endDate.getMonth() - startDate.getMonth());
-
+        // Prefer persisted frequency when available
+        const storedFrequency = parseInt(subscription.subsyear, 10);
         let frequency = "";
-        if (diffMonths >= 22 && diffMonths <= 26) frequency = "22";
-        else if (diffMonths >= 10 && diffMonths <= 14) frequency = "11";
-        else if (diffMonths >= 5 && diffMonths <= 7) frequency = "5";
+        if ([6, 11, 22].includes(storedFrequency)) {
+          frequency = String(storedFrequency);
+        } else {
+          // Billing month math: April/May is treated as one billing period
+          const getBillingMonthIndex = (month) => {
+            const normalizedMonth = month === 5 ? 4 : month;
+            return normalizedMonth <= 4 ? normalizedMonth : normalizedMonth - 1;
+          };
+
+          const billingDiffMonths =
+            (endDate.getFullYear() - startDate.getFullYear()) * 11 +
+            (getBillingMonthIndex(endDate.getMonth() + 1) -
+              getBillingMonthIndex(startDate.getMonth() + 1));
+
+          const regularDiffMonths =
+            (endDate.getFullYear() - startDate.getFullYear()) * 12 +
+            (endDate.getMonth() - startDate.getMonth());
+
+          if (billingDiffMonths >= 21 && billingDiffMonths <= 22)
+            frequency = "22";
+          else if (billingDiffMonths >= 10 && billingDiffMonths <= 11)
+            frequency = "11";
+          else if (billingDiffMonths >= 5 && billingDiffMonths <= 6)
+            frequency = "6";
+          // Fallback for legacy records that may not follow billing-month rules
+          else if (regularDiffMonths >= 22 && regularDiffMonths <= 26)
+            frequency = "22";
+          else if (regularDiffMonths >= 10 && regularDiffMonths <= 14)
+            frequency = "11";
+          else if (regularDiffMonths >= 5 && regularDiffMonths <= 7)
+            frequency = "6";
+        }
 
         if (frequency) {
           setFormData((prev) => ({
