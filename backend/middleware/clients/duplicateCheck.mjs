@@ -69,7 +69,7 @@ const getAddressTokens = (address) => {
         "BLOCK",
         "LOT",
         "BUILDING",
-      ].includes(token) // Exclude common Philippine address terms
+      ].includes(token), // Exclude common Philippine address terms
   );
 };
 
@@ -210,8 +210,8 @@ export async function checkDuplicates({
     const lnamePartialScore = isHighPrecision
       ? 20
       : isMediumPrecision
-      ? 15
-      : 10;
+        ? 15
+        : 10;
 
     scoringPipeline.push({
       $addFields: {
@@ -253,7 +253,7 @@ export async function checkDuplicates({
         address: {
           $regex: new RegExp(
             clientStandardizedAddress.replace(/[-/\\^$*+?.()|[\]{}]/g, "\\$&"),
-            "i"
+            "i",
           ),
         },
       });
@@ -330,19 +330,19 @@ export async function checkDuplicates({
     const addressPartialScore = isHighPrecision
       ? 15
       : isMediumPrecision
-      ? 10
-      : 8;
+        ? 10
+        : 8;
     const addressComponentScore = isHighPrecision
       ? 12
       : isMediumPrecision
-      ? 8
-      : 6;
+        ? 8
+        : 6;
     const addressCityScore = isHighPrecision ? 10 : isMediumPrecision ? 7 : 5;
     const addressProvinceScore = isHighPrecision
       ? 8
       : isMediumPrecision
-      ? 5
-      : 3;
+        ? 5
+        : 3;
 
     // Only add address scoring if we have any address data
     const hasAddressData =
@@ -375,7 +375,7 @@ export async function checkDuplicates({
                                     input: "$address",
                                     regex: new RegExp(
                                       clientStandardizedAddress,
-                                      "i"
+                                      "i",
                                     ),
                                   },
                                 },
@@ -410,7 +410,7 @@ export async function checkDuplicates({
                                     input: { $ifNull: ["$address", ""] },
                                     regex: new RegExp(
                                       standardizedComponents.housestreet,
-                                      "i"
+                                      "i",
                                     ),
                                   },
                                 },
@@ -513,7 +513,7 @@ export async function checkDuplicates({
             { cellno: { $regex: lastSixDigits + "$" } },
             { contactnos: { $regex: lastSixDigits + "$" } },
           ]
-        : [])
+        : []),
     );
 
     // Adjust phone scoring based on precision and match type
@@ -616,7 +616,7 @@ export async function checkDuplicates({
             { cellno: { $regex: lastSixDigits + "$" } },
             { contactnos: { $regex: lastSixDigits + "$" } },
           ]
-        : [])
+        : []),
     );
 
     // Adjust phone scoring based on precision and match type
@@ -710,7 +710,7 @@ export async function checkDuplicates({
     query.$or.push(
       { bdate: bdate }, // Exact match
       { bdate: { $regex: new RegExp(`-${monthDay}$`) } }, // Match month-day regardless of year
-      { bdate: { $regex: new RegExp(`${year}-${month}`) } } // Match year-month
+      { bdate: { $regex: new RegExp(`${year}-${month}`) } }, // Match year-month
     );
 
     // Adjust birth date scoring based on precision
@@ -754,11 +754,11 @@ export async function checkDuplicates({
     // If we have all three components (day, month, year), format as YYYY-MM-DD
     const formattedBdate = `${bdateYear}-${bdateMonth.padStart(
       2,
-      "0"
+      "0",
     )}-${bdateDay.padStart(2, "0")}`;
     const monthDay = `${bdateMonth.padStart(2, "0")}-${bdateDay.padStart(
       2,
-      "0"
+      "0",
     )}`;
 
     // Add multiple matching conditions
@@ -769,7 +769,7 @@ export async function checkDuplicates({
         bdate: {
           $regex: new RegExp(`${bdateYear}-${bdateMonth.padStart(2, "0")}`),
         },
-      } // Match year-month
+      }, // Match year-month
     );
 
     // Adjust birth date scoring based on precision - higher score for complete date
@@ -796,7 +796,7 @@ export async function checkDuplicates({
                       $regexMatch: {
                         input: "$bdate",
                         regex: new RegExp(
-                          `${bdateYear}-${bdateMonth.padStart(2, "0")}`
+                          `${bdateYear}-${bdateMonth.padStart(2, "0")}`,
                         ),
                       },
                     }, // Year-month match
@@ -821,7 +821,7 @@ export async function checkDuplicates({
     // Add month-day pattern matching
     query.$or.push(
       { bdate: { $regex: new RegExp(`-${monthDay}$`) } }, // Match month-day at end of date
-      { bdate: { $regex: new RegExp(`-${month}-`) } } // Match just the month
+      { bdate: { $regex: new RegExp(`-${month}-`) } }, // Match just the month
     );
 
     // Lower score for partial date matches (day/month only)
@@ -868,8 +868,8 @@ export async function checkDuplicates({
     const companyPartialScore = isHighPrecision
       ? 10
       : isMediumPrecision
-      ? 8
-      : 5;
+        ? 8
+        : 5;
 
     scoringPipeline.push({
       $addFields: {
@@ -1022,120 +1022,150 @@ export async function checkDuplicates({
             .catch(() => []),
           // Fetch records with dates closest to current time for each service
           WmmModel.aggregate([
-            { 
-              $match: { 
+            {
+              $match: {
                 clientid: { $in: clientIds },
                 $or: [
                   { enddate: { $exists: true, $ne: null, $ne: "" } },
-                  { adddate: { $exists: true, $ne: null, $ne: "" } }
-                ]
-              }
+                  { adddate: { $exists: true, $ne: null, $ne: "" } },
+                ],
+              },
             },
             {
               $addFields: {
                 relevantDate: {
                   $cond: {
-                    if: { $and: [{ $ne: ["$enddate", null] }, { $ne: ["$enddate", ""] }] },
-                    then: { $dateFromString: { dateString: "$enddate", onError: null } },
-                    else: { $dateFromString: { dateString: "$adddate", onError: null } }
-                  }
+                    if: {
+                      $and: [
+                        { $ne: ["$enddate", null] },
+                        { $ne: ["$enddate", ""] },
+                      ],
+                    },
+                    then: {
+                      $dateFromString: {
+                        dateString: "$enddate",
+                        onError: null,
+                      },
+                    },
+                    else: {
+                      $dateFromString: {
+                        dateString: "$adddate",
+                        onError: null,
+                      },
+                    },
+                  },
                 },
-                service: "WMM"
-              }
+                service: "WMM",
+              },
             },
             { $match: { relevantDate: { $ne: null } } },
+            { $sort: { clientid: 1, relevantDate: -1 } },
             {
-              $addFields: {
-                timeDiff: { $abs: { $subtract: ["$relevantDate", new Date()] } }
-              }
+              $group: {
+                _id: "$clientid",
+                closestRecord: { $first: "$$ROOT" },
+              },
             },
-            { $sort: { clientid: 1, timeDiff: 1 } },
-            { 
-              $group: { 
-                _id: "$clientid", 
-                closestRecord: { $first: "$$ROOT" }
-              }
-            }
           ])
             .option({ maxTimeMS: 5000, allowDiskUse: true })
             .exec()
             .catch(() => []),
           // Fetch records with dates closest to current time for PROMO
           PromoModel.aggregate([
-            { 
-              $match: { 
+            {
+              $match: {
                 clientid: { $in: clientIds },
                 $or: [
                   { enddate: { $exists: true, $ne: null, $ne: "" } },
-                  { adddate: { $exists: true, $ne: null, $ne: "" } }
-                ]
-              }
+                  { adddate: { $exists: true, $ne: null, $ne: "" } },
+                ],
+              },
             },
             {
               $addFields: {
                 relevantDate: {
                   $cond: {
-                    if: { $and: [{ $ne: ["$enddate", null] }, { $ne: ["$enddate", ""] }] },
-                    then: { $dateFromString: { dateString: "$enddate", onError: null } },
-                    else: { $dateFromString: { dateString: "$adddate", onError: null } }
-                  }
+                    if: {
+                      $and: [
+                        { $ne: ["$enddate", null] },
+                        { $ne: ["$enddate", ""] },
+                      ],
+                    },
+                    then: {
+                      $dateFromString: {
+                        dateString: "$enddate",
+                        onError: null,
+                      },
+                    },
+                    else: {
+                      $dateFromString: {
+                        dateString: "$adddate",
+                        onError: null,
+                      },
+                    },
+                  },
                 },
-                service: "PROMO"
-              }
+                service: "PROMO",
+              },
             },
             { $match: { relevantDate: { $ne: null } } },
+            { $sort: { clientid: 1, relevantDate: -1 } },
             {
-              $addFields: {
-                timeDiff: { $abs: { $subtract: ["$relevantDate", new Date()] } }
-              }
+              $group: {
+                _id: "$clientid",
+                closestRecord: { $first: "$$ROOT" },
+              },
             },
-            { $sort: { clientid: 1, timeDiff: 1 } },
-            { 
-              $group: { 
-                _id: "$clientid", 
-                closestRecord: { $first: "$$ROOT" }
-              }
-            }
           ])
             .option({ maxTimeMS: 5000, allowDiskUse: true })
             .exec()
             .catch(() => []),
           // Fetch records with dates closest to current time for COMPLIMENTARY
           ComplimentaryModel.aggregate([
-            { 
-              $match: { 
+            {
+              $match: {
                 clientid: { $in: clientIds },
                 $or: [
                   { enddate: { $exists: true, $ne: null, $ne: "" } },
-                  { adddate: { $exists: true, $ne: null, $ne: "" } }
-                ]
-              }
+                  { adddate: { $exists: true, $ne: null, $ne: "" } },
+                ],
+              },
             },
             {
               $addFields: {
                 relevantDate: {
                   $cond: {
-                    if: { $and: [{ $ne: ["$enddate", null] }, { $ne: ["$enddate", ""] }] },
-                    then: { $dateFromString: { dateString: "$enddate", onError: null } },
-                    else: { $dateFromString: { dateString: "$adddate", onError: null } }
-                  }
+                    if: {
+                      $and: [
+                        { $ne: ["$enddate", null] },
+                        { $ne: ["$enddate", ""] },
+                      ],
+                    },
+                    then: {
+                      $dateFromString: {
+                        dateString: "$enddate",
+                        onError: null,
+                      },
+                    },
+                    else: {
+                      $dateFromString: {
+                        dateString: "$adddate",
+                        onError: null,
+                      },
+                    },
+                  },
                 },
-                service: "COMP"
-              }
+                service: "COMP",
+              },
             },
             { $match: { relevantDate: { $ne: null } } },
+            { $sort: { clientid: 1, relevantDate: -1 } },
             {
-              $addFields: {
-                timeDiff: { $abs: { $subtract: ["$relevantDate", new Date()] } }
-              }
+              $group: {
+                _id: "$clientid",
+                closestRecord: { $first: "$$ROOT" },
+              },
             },
-            { $sort: { clientid: 1, timeDiff: 1 } },
-            { 
-              $group: { 
-                _id: "$clientid", 
-                closestRecord: { $first: "$$ROOT" }
-              }
-            }
           ])
             .option({ maxTimeMS: 5000, allowDiskUse: true })
             .exec()
@@ -1143,9 +1173,15 @@ export async function checkDuplicates({
         ]);
 
         // Create maps for quick lookup of records closest to current time
-        const wmmRecordMap = new Map(wmmEndDates.map(item => [item._id, item.closestRecord]));
-        const promoRecordMap = new Map(promoEndDates.map(item => [item._id, item.closestRecord]));
-        const complimentaryRecordMap = new Map(complimentaryEndDates.map(item => [item._id, item.closestRecord]));
+        const wmmRecordMap = new Map(
+          wmmEndDates.map((item) => [item._id, item.closestRecord]),
+        );
+        const promoRecordMap = new Map(
+          promoEndDates.map((item) => [item._id, item.closestRecord]),
+        );
+        const complimentaryRecordMap = new Map(
+          complimentaryEndDates.map((item) => [item._id, item.closestRecord]),
+        );
 
         clientsWithServices = clients.map((client) => {
           const clientId = parseInt(client.id);
@@ -1163,57 +1199,55 @@ export async function checkDuplicates({
 
             // Find the record with date closest to current time across all services
             const candidateRecords = [];
-            
+
             if (wmmRecordMap.has(clientId)) {
               const record = wmmRecordMap.get(clientId);
               if (record && record.relevantDate) {
                 candidateRecords.push({
                   date: record.relevantDate,
                   service: "WMM",
-                  timeDiff: record.timeDiff,
                   enddate: record.enddate,
-                  adddate: record.adddate
+                  adddate: record.adddate,
                 });
               }
             }
-            
+
             if (promoRecordMap.has(clientId)) {
               const record = promoRecordMap.get(clientId);
               if (record && record.relevantDate) {
                 candidateRecords.push({
                   date: record.relevantDate,
                   service: "PROMO",
-                  timeDiff: record.timeDiff,
                   enddate: record.enddate,
-                  adddate: record.adddate
+                  adddate: record.adddate,
                 });
               }
             }
-            
+
             if (complimentaryRecordMap.has(clientId)) {
               const record = complimentaryRecordMap.get(clientId);
               if (record && record.relevantDate) {
                 candidateRecords.push({
                   date: record.relevantDate,
                   service: "COMP",
-                  timeDiff: record.timeDiff,
                   enddate: record.enddate,
-                  adddate: record.adddate
+                  adddate: record.adddate,
                 });
               }
             }
 
-            // Find the record with the smallest time difference (closest to current time)
             if (candidateRecords.length > 0) {
-              const closest = candidateRecords.reduce((closest, current) => 
-                current.timeDiff < closest.timeDiff ? current : closest
+              const latest = candidateRecords.reduce((latest, current) =>
+                current.date > latest.date ? current : latest,
               );
-              
-              // Use enddate if available, otherwise use adddate
-              const displayDate = closest.enddate && closest.enddate !== "" ? closest.enddate : closest.adddate;
+
+              const displayDate =
+                latest.enddate && latest.enddate !== ""
+                  ? latest.enddate
+                  : latest.adddate;
               if (displayDate) {
                 clientCopy.latestEndDate = displayDate;
-                clientCopy.latestEndService = closest.service;
+                clientCopy.latestEndService = latest.service;
               }
             }
           }
@@ -1237,17 +1271,17 @@ export async function checkDuplicates({
 
     // Categorize clients by match quality
     const highMatches = clients.filter(
-      (client) => client.totalScore >= HIGH_MATCH_THRESHOLD
+      (client) => client.totalScore >= HIGH_MATCH_THRESHOLD,
     );
     const mediumMatches = clients.filter(
       (client) =>
         client.totalScore >= MEDIUM_MATCH_THRESHOLD &&
-        client.totalScore < HIGH_MATCH_THRESHOLD
+        client.totalScore < HIGH_MATCH_THRESHOLD,
     );
     const lowMatches = clients.filter(
       (client) =>
         client.totalScore >= LOW_MATCH_THRESHOLD &&
-        client.totalScore < MEDIUM_MATCH_THRESHOLD
+        client.totalScore < MEDIUM_MATCH_THRESHOLD,
     );
 
     // Determine which results to show based on available data and match quality
