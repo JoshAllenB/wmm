@@ -47,7 +47,7 @@ function getDataExportPath() {
     } catch (error) {
       console.warn(
         "Cannot access Windows temp directory, falling back to Linux temp:",
-        error.message
+        error.message,
       );
       // Fallback to Linux temp directory
       tempDir = path.join(os.tmpdir(), "wmm_dataexport");
@@ -135,7 +135,8 @@ router.post("/generate", async (req, res) => {
       month,
       year,
       req.io,
-      userId
+      userId,
+      getDataExportPath(),
     );
 
     emitToUser(`export-progress-${userId}`, {
@@ -272,7 +273,7 @@ router.post("/generate-hrg", async (req, res) => {
       month,
       year,
       req.io,
-      userId
+      userId,
     );
 
     emitToUser(`export-progress-${userId}`, {
@@ -408,7 +409,7 @@ router.post("/generate-fom-quarterly", async (req, res) => {
       year,
       reportDate,
       req.io,
-      userId
+      userId,
     );
 
     emitToUser(`export-progress-${userId}`, {
@@ -533,7 +534,7 @@ router.get("/download/:filename", (req, res) => {
     res.setHeader("Content-Disposition", `attachment; filename="${filename}"`);
     res.setHeader(
       "Content-Type",
-      "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+      "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
     );
 
     // Stream the file to the client
@@ -591,7 +592,7 @@ router.get("/download-hrg/:filename", (req, res) => {
     res.setHeader("Content-Disposition", `attachment; filename="${filename}"`);
     res.setHeader(
       "Content-Type",
-      "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+      "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
     );
 
     // Stream the file to the client
@@ -649,7 +650,7 @@ router.get("/download-fom-quarterly/:filename", (req, res) => {
     res.setHeader("Content-Disposition", `attachment; filename="${filename}"`);
     res.setHeader(
       "Content-Type",
-      "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+      "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
     );
 
     // Stream the file to the client
@@ -666,6 +667,30 @@ router.get("/download-fom-quarterly/:filename", (req, res) => {
     });
   } catch (error) {
     console.error("Error in FOM quarterly download endpoint:", error);
+    res.status(500).json({
+      success: false,
+      message: "Error downloading file",
+      error: error.message,
+    });
+  }
+});
+
+router.get("/download-diagnostic/:month/:year", (req, res) => {
+  try {
+    const { month, year } = req.params;
+    const filename = `NewVsRenewal_${month}_${year}.csv`;
+    const filepath = path.join(getDataExportPath(), filename);
+
+    if (!fs.existsSync(filepath)) {
+      return res
+        .status(404)
+        .json({ success: false, message: "File not found" });
+    }
+
+    res.setHeader("Content-Disposition", `attachment; filename="${filename}"`);
+    res.setHeader("Content-Type", "text/csv");
+    res.sendFile(filepath);
+  } catch (error) {
     res.status(500).json({
       success: false,
       message: "Error downloading file",

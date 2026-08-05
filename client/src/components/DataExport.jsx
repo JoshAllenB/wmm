@@ -7,13 +7,14 @@ const DataExport = () => {
   const [month, setMonth] = useState(new Date().getMonth() + 1);
   const [year, setYear] = useState(new Date().getFullYear());
   const [exportStatus, setExportStatus] = useState(
-    dataExportService.getExportStatus()
+    dataExportService.getExportStatus(),
   );
   const [isGenerating, setIsGenerating] = useState(false);
   const [error, setError] = useState(null);
   const [exportType, setExportType] = useState("");
   // Removed custom download dialog and filename state
   const [isDownloading, setIsDownloading] = useState(false);
+  const [isDownloadingDiagnostic, setIsDownloadingDiagnostic] = useState(false);
 
   // FOM-specific state
   const [reportDate, setReportDate] = useState("");
@@ -23,7 +24,7 @@ const DataExport = () => {
     if (hasRole("Admin")) {
       return ["WMM", "HRG", "FOM"];
     }
-    
+
     const types = [];
     if (hasRole("WMM")) {
       types.push("WMM");
@@ -44,7 +45,7 @@ const DataExport = () => {
     } else if (availableExportTypes.length > 1) {
       // Default to WMM if user has WMM role, otherwise first available
       setExportType(
-        availableExportTypes.includes("WMM") ? "WMM" : availableExportTypes[0]
+        availableExportTypes.includes("WMM") ? "WMM" : availableExportTypes[0],
       );
     } else {
       setExportType(""); // Clear export type if no roles available
@@ -94,7 +95,7 @@ const DataExport = () => {
 
   const years = Array.from(
     { length: 6 },
-    (_, i) => new Date().getFullYear() - i
+    (_, i) => new Date().getFullYear() - i,
   );
 
   useEffect(() => {
@@ -109,7 +110,7 @@ const DataExport = () => {
     if (userData?.id) {
       dataExportService.subscribeToExportStatus(
         userData.id,
-        handleStatusUpdate
+        handleStatusUpdate,
       );
     }
 
@@ -148,7 +149,7 @@ const DataExport = () => {
           year,
           reportDate,
           userData.id,
-          userData.username
+          userData.username,
         );
       } else {
         await dataExportService.generateMonthlyReport(
@@ -156,7 +157,7 @@ const DataExport = () => {
           year,
           userData.id,
           userData.username,
-          exportType
+          exportType,
         );
       }
     } catch (err) {
@@ -176,7 +177,10 @@ const DataExport = () => {
       setError(null);
       // Use exportType from exportStatus to ensure correct download endpoint
       const downloadExportType = exportStatus.exportType || exportType;
-      await dataExportService.downloadFile(exportStatus.filename, downloadExportType);
+      await dataExportService.downloadFile(
+        exportStatus.filename,
+        downloadExportType,
+      );
       // Removed dialog close
     } catch (err) {
       console.error("Download error:", err);
@@ -186,7 +190,20 @@ const DataExport = () => {
     }
   };
 
-  // Removed unused handleDownloadWithCustomName function
+  const handleDownloadDiagnostic = async () => {
+    try {
+      setIsDownloadingDiagnostic(true);
+      setError(null);
+      await dataExportService.downloadDiagnosticFile(month, year);
+    } catch (err) {
+      console.error("Diagnostic download error:", err);
+      setError(
+        err.message || "Failed to download diagnostic CSV. Please try again.",
+      );
+    } finally {
+      setIsDownloadingDiagnostic(false);
+    }
+  };
 
   return (
     <div className="p-6 bg-white rounded-lg shadow-md">
@@ -346,6 +363,17 @@ const DataExport = () => {
               >
                 {isDownloading ? "Downloading..." : "Download"}
               </button>
+              {exportType === "WMM" && (
+                <button
+                  onClick={handleDownloadDiagnostic}
+                  className="px-4 py-2 bg-green-600 hover:bg-green-700 text-white rounded-md font-medium"
+                  disabled={isDownloadingDiagnostic}
+                >
+                  {isDownloadingDiagnostic
+                    ? "Downloading..."
+                    : "Download New/Renewal Diagnostic CSV"}
+                </button>
+              )}
             </div>
           </div>
         )}

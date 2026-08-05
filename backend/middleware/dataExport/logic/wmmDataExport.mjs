@@ -38,7 +38,9 @@ function getReportDates(month, year) {
     // For all other months, use the first and last day of that month
     startOfMonth = new Date(year, month - 1, 1);
     endOfMonth = new Date(year, month, 0, 23, 59, 59);
-    reportLabel = new Date(year, month - 1, 1).toLocaleString('en-US', { month: 'long' });
+    reportLabel = new Date(year, month - 1, 1).toLocaleString("en-US", {
+      month: "long",
+    });
   }
 
   // Format dates for regex matching (supports both April and May dates when reporting on either month)
@@ -51,7 +53,7 @@ function getReportDates(month, year) {
   }
 
   console.log(
-    `Report period (${reportLabel} ${year}): ${startOfMonth.toDateString()} to ${endOfMonth.toDateString()}`
+    `Report period (${reportLabel} ${year}): ${startOfMonth.toDateString()} to ${endOfMonth.toDateString()}`,
   );
 
   return { startOfMonth, endOfMonth, monthRegex };
@@ -266,7 +268,8 @@ async function processMonthlyDistribution(
   month,
   year,
   io = null,
-  userId = null
+  userId = null,
+  outputDir = null,
 ) {
   // Function to send progress updates via WebSocket if available
   const sendProgressUpdate = (message, progress = null) => {
@@ -278,8 +281,8 @@ async function processMonthlyDistribution(
 
   console.log(
     chalk.bold.blue(
-      `\n========== STARTING REPORT GENERATION FOR ${month}/${year} ==========\n`
-    )
+      `\n========== STARTING REPORT GENERATION FOR ${month}/${year} ==========\n`,
+    ),
   );
 
   // Connect to the database
@@ -297,7 +300,7 @@ async function processMonthlyDistribution(
   try {
     const { startOfMonth, endOfMonth, monthRegex } = getReportDates(
       month,
-      year
+      year,
     );
 
     // Step 1: Retrieve all required data in parallel
@@ -318,7 +321,7 @@ async function processMonthlyDistribution(
     ]);
 
     sendProgressUpdate(
-      `Retrieved ${clients.length} clients, ${allSubscriptions.length} subscriptions, ${allComplimentary.length} complimentary subscriptions, ${subscriptionsAddedThisMonth.length} subscriptions added this month`
+      `Retrieved ${clients.length} clients, ${allSubscriptions.length} subscriptions, ${allComplimentary.length} complimentary subscriptions, ${subscriptionsAddedThisMonth.length} subscriptions added this month`,
     );
 
     // Create client lookup map for faster access
@@ -360,7 +363,7 @@ async function processMonthlyDistribution(
     });
 
     sendProgressUpdate(
-      `Found ${activeSubscriptions.length} active subscriptions and ${activeComplimentary.length} complimentary subscriptions for the month`
+      `Found ${activeSubscriptions.length} active subscriptions and ${activeComplimentary.length} complimentary subscriptions for the month`,
     );
 
     try {
@@ -436,7 +439,7 @@ async function processMonthlyDistribution(
               }
               return str;
             })
-            .join(",")
+            .join(","),
         )
         .join("\n");
 
@@ -454,7 +457,7 @@ async function processMonthlyDistribution(
     } catch (csvErr) {
       console.error(
         chalk.red("❌ Error writing ungrouped clients CSV:"),
-        csvErr.message
+        csvErr.message,
       );
     }
     // Group clients by type - more efficient approach
@@ -577,14 +580,14 @@ async function processMonthlyDistribution(
             io.emit(`export-progress-${userId}`, {
               message: `Processing paid subscriptions: ${processedCount}/${activeSubscriptions.length}`,
               progress: Math.round(
-                (processedCount / activeSubscriptions.length) * 100
+                (processedCount / activeSubscriptions.length) * 100,
               ),
             });
           }
         } catch (error) {
           console.error(
             chalk.red(`❌ Error processing subscription ${sub.id}:`),
-            error.message
+            error.message,
           );
           skippedCount++;
         }
@@ -593,16 +596,16 @@ async function processMonthlyDistribution(
 
     paidProgressBar.stop();
     sendProgressUpdate(
-      `✅ Processed ${processedCount} subscriptions (${skippedCount} skipped)`
+      `✅ Processed ${processedCount} subscriptions (${skippedCount} skipped)`,
     );
 
     // Step 4: Process renewals vs new subscriptions based on adddate and subsclass
     sendProgressUpdate(
-      "Processing new subscribers and renewals based on adddate and subsclass..."
+      "Processing new subscribers and renewals based on adddate and subsclass...",
     );
 
     sendProgressUpdate(
-      `✅ Found ${subscriptionsAddedThisMonth.length} subscriptions added this month`
+      `✅ Found ${subscriptionsAddedThisMonth.length} subscriptions added this month`,
     );
 
     // Count NEW and RENEWALS by checking for any previous subscription
@@ -628,8 +631,8 @@ async function processMonthlyDistribution(
         const newestDate = subscription.subsdate
           ? new Date(subscription.subsdate)
           : subscription.adddate
-          ? new Date(subscription.adddate)
-          : null;
+            ? new Date(subscription.adddate)
+            : null;
 
         // Debug logging for first few subscriptions
         if (newSubCount + renewalCount < 5) {
@@ -639,8 +642,8 @@ async function processMonthlyDistribution(
                 subscription.id
               } (client: ${clientId}, newestDate: ${
                 subscription.subsdate || subscription.adddate
-              })`
-            )
+              })`,
+            ),
           );
         }
 
@@ -650,7 +653,7 @@ async function processMonthlyDistribution(
           if (newSubCount <= 5) {
             console.log(
               newSubCount,
-              chalk.green(`  -> NEW SUBSCRIBER (missing client/date)`)
+              chalk.green(`  -> NEW SUBSCRIBER (missing client/date)`),
             );
           }
           continue;
@@ -659,7 +662,7 @@ async function processMonthlyDistribution(
         // Find previous subscriptions for this client (exclude current record)
         const previousSubs = allSubscriptions.filter(
           (s) =>
-            s.clientid === clientId && s.id !== subscription.id && s.enddate
+            s.clientid === clientId && s.id !== subscription.id && s.enddate,
         );
 
         // Find the latest enddate among previous subscriptions
@@ -686,7 +689,7 @@ async function processMonthlyDistribution(
           if (renewalCount <= 5) {
             console.log(
               renewalCount,
-              chalk.green(`  -> RENEWAL (previous enddate within 3 months)`)
+              chalk.green(`  -> RENEWAL (previous enddate within 3 months)`),
             );
           }
 
@@ -724,15 +727,15 @@ async function processMonthlyDistribution(
       } catch (error) {
         console.error(
           chalk.red(`❌ Error analyzing subscription ${subscription.id}:`),
-          error.message
+          error.message,
         );
       }
     }
 
     console.log(
       chalk.bold.green(
-        `✅ Totals: ${newSubCount} NEW SUBSCRIBERS, ${renewalCount} RENEWALS`
-      )
+        `✅ Totals: ${newSubCount} NEW SUBSCRIBERS, ${renewalCount} RENEWALS`,
+      ),
     );
 
     // Write grouped CSV for NEW vs RENEWAL subscribers (subscriptions added this month)
@@ -766,7 +769,7 @@ async function processMonthlyDistribution(
                 }
                 return str;
               })
-              .join(",")
+              .join(","),
           )
           .join("\n");
 
@@ -777,19 +780,20 @@ async function processMonthlyDistribution(
       groupedCsv += buildCsvSection("NEW SUBSCRIBERS", newRows);
       groupedCsv += buildCsvSection("RENEWALS", renewalRows);
 
-      if (!fs.existsSync(reportConfig.outputDirectory)) {
-        fs.mkdirSync(reportConfig.outputDirectory, { recursive: true });
+      const csvOutputDir = outputDir || reportConfig.outputDirectory;
+      if (!fs.existsSync(csvOutputDir)) {
+        fs.mkdirSync(csvOutputDir, { recursive: true });
       }
       const groupedPath = path.join(
-        reportConfig.outputDirectory,
-        `NewVsRenewal_${month}_${year}.csv`
+        csvOutputDir,
+        `NewVsRenewal_${month}_${year}.csv`,
       );
       fs.writeFileSync(groupedPath, groupedCsv, "utf8");
       sendProgressUpdate(`Grouped NEW/RENEWAL CSV saved to ${groupedPath}`);
     } catch (err) {
       console.error(
         chalk.red("❌ Error writing grouped NEW/RENEWAL CSV:"),
-        err.message
+        err.message,
       );
     }
 
@@ -813,7 +817,7 @@ async function processMonthlyDistribution(
 
     if (activeComplimentary.length === 0) {
       sendProgressUpdate(
-        "⚠️ No active complimentary subscriptions found for this period!"
+        "⚠️ No active complimentary subscriptions found for this period!",
       );
     } else {
       // Process complimentary subscriptions in bulk
@@ -864,7 +868,7 @@ async function processMonthlyDistribution(
             const clientType = clientInfo.type || "";
             const category = getClientCategory(
               clientType,
-              COMPLIMENTARY_TYPE_GROUPS
+              COMPLIMENTARY_TYPE_GROUPS,
             );
 
             // Get copies count (default to 1 if not specified)
@@ -903,14 +907,14 @@ async function processMonthlyDistribution(
               io.emit(`export-progress-${userId}`, {
                 message: `Processing complimentary subscriptions: ${processedCount}/${activeComplimentary.length}`,
                 progress: Math.round(
-                  (processedCount / activeComplimentary.length) * 100
+                  (processedCount / activeComplimentary.length) * 100,
                 ),
               });
             }
           } catch (error) {
             console.error(
               chalk.red(`❌ Error processing complimentary doc ${doc.id}:`),
-              error.message
+              error.message,
             );
             skippedCount++;
           }
@@ -919,20 +923,22 @@ async function processMonthlyDistribution(
 
       complimentaryProgressBar.stop();
       sendProgressUpdate(
-        `✅ Processed ${processedCount} complimentary subscriptions (${skippedCount} skipped)`
+        `✅ Processed ${processedCount} complimentary subscriptions (${skippedCount} skipped)`,
       );
     }
 
     // Save detailed log to a file
     const logFilePath = path.join(
       reportConfig.outputDirectory,
-      `Detailed_Log_${month}_${year}.json`
+      `Detailed_Log_${month}_${year}.json`,
     );
 
     // Ensure the output directory exists before writing the file
     if (!fs.existsSync(reportConfig.outputDirectory)) {
       console.log(
-        chalk.cyan(`Creating output directory: ${reportConfig.outputDirectory}`)
+        chalk.cyan(
+          `Creating output directory: ${reportConfig.outputDirectory}`,
+        ),
       );
       fs.mkdirSync(reportConfig.outputDirectory, { recursive: true });
     }
@@ -999,7 +1005,7 @@ async function processMonthlyDistribution(
   } catch (error) {
     console.error(
       chalk.red(`\n❌ CRITICAL ERROR: Failed to generate report:`),
-      error
+      error,
     );
     throw error;
   } finally {
@@ -1104,14 +1110,15 @@ async function generateExcelReport(reportData, outputPath) {
     const monthName = monthNames[monthNum - 1]; // month is 1-12, array is 0-11
 
     // Special case: for April (4) and May (5), use "April/May" as the month label
-    const monthLabel = (monthNum === 4 || monthNum === 5) ? "April/May" : monthName;
+    const monthLabel =
+      monthNum === 4 || monthNum === 5 ? "April/May" : monthName;
 
     setCellValue("A9", `For the issue of ${monthLabel} ${yearNum}`);
     worksheet.getCell("A9").font = { bold: true, size: 14 };
     console.log(
       chalk.green(
-        `✅ Set cell A9 to: "For the issue of ${monthLabel} ${yearNum}"`
-      )
+        `✅ Set cell A9 to: "For the issue of ${monthLabel} ${yearNum}"`,
+      ),
     );
 
     // Fill in paid subscribers (rows 15-21)
@@ -1340,12 +1347,12 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
 
     console.log(
       chalk.bold(
-        `\n========== MONTHLY DISTRIBUTION REPORT GENERATOR ==========`
-      )
+        `\n========== MONTHLY DISTRIBUTION REPORT GENERATOR ==========`,
+      ),
     );
     console.log(chalk.cyan(`Generating report for ${month}/${year}`));
     console.log(
-      chalk.cyan(`Output directory: ${reportConfig.outputDirectory}`)
+      chalk.cyan(`Output directory: ${reportConfig.outputDirectory}`),
     );
 
     try {
@@ -1353,8 +1360,8 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
       if (!fs.existsSync(reportConfig.outputDirectory)) {
         console.log(
           chalk.cyan(
-            `Creating output directory: ${reportConfig.outputDirectory}`
-          )
+            `Creating output directory: ${reportConfig.outputDirectory}`,
+          ),
         );
         fs.mkdirSync(reportConfig.outputDirectory, { recursive: true });
       }
@@ -1365,7 +1372,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
       // Generate Excel report
       const outputPath = path.join(
         reportConfig.outputDirectory,
-        `Monthly_Report_${month}_${year}.xlsx`
+        `Monthly_Report_${month}_${year}.xlsx`,
       );
 
       await generateExcelReport(reportData, outputPath);
@@ -1397,15 +1404,15 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
       } else if (reportConfig.openExcelAfterGeneration) {
         console.log(
           chalk.yellow(
-            "Excel auto-open is only available in WSL. File saved at:"
-          )
+            "Excel auto-open is only available in WSL. File saved at:",
+          ),
         );
         console.log(chalk.yellow(outputPath));
       }
     } catch (error) {
       console.error(
         chalk.red(`\n❌ CRITICAL ERROR: Failed to generate report:`),
-        error
+        error,
       );
       process.exit(1);
     }

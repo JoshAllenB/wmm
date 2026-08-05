@@ -58,15 +58,15 @@ class DataExportService {
         this.exportStatus.exportType === "HRG"
           ? "HRG_Monthly_Report"
           : this.exportStatus.exportType === "FOM"
-          ? "FOM_Quarterly_Report"
-          : "Monthly_Report";
+            ? "FOM_Quarterly_Report"
+            : "Monthly_Report";
 
       if (data.filename && !data.filename.startsWith(expectedPrefix)) {
         console.error(
           "Received incorrect file type:",
           data.filename,
           "expected prefix:",
-          expectedPrefix
+          expectedPrefix,
         );
         this.updateExportStatus({
           inProgress: false,
@@ -171,7 +171,7 @@ class DataExportService {
       throw new Error(
         error.response?.data?.message ||
           error.message ||
-          "Failed to generate report"
+          "Failed to generate report",
       );
     }
   }
@@ -193,7 +193,7 @@ class DataExportService {
 
       if (!response.data.success) {
         throw new Error(
-          response.data.message || "Failed to generate FOM quarterly report"
+          response.data.message || "Failed to generate FOM quarterly report",
         );
       }
 
@@ -206,7 +206,7 @@ class DataExportService {
       throw new Error(
         error.response?.data?.message ||
           error.message ||
-          "Failed to generate FOM quarterly report"
+          "Failed to generate FOM quarterly report",
       );
     }
   }
@@ -261,7 +261,7 @@ class DataExportService {
       } catch (fetchError) {
         console.warn(
           "Fetch method failed, trying direct link method:",
-          fetchError
+          fetchError,
         );
 
         // Method 2: Fallback to direct link method
@@ -282,7 +282,7 @@ class DataExportService {
       throw new Error(
         error.response?.data?.message ||
           error.message ||
-          "Failed to download file"
+          "Failed to download file",
       );
     }
   }
@@ -291,7 +291,7 @@ class DataExportService {
   async downloadFileWithCustomName(
     originalFilename,
     exportType,
-    customFilename
+    customFilename,
   ) {
     try {
       let downloadEndpoint;
@@ -341,7 +341,7 @@ class DataExportService {
       } catch (fetchError) {
         console.warn(
           "Fetch method failed, trying direct link method:",
-          fetchError
+          fetchError,
         );
 
         // Method 2: Fallback to direct link method
@@ -362,7 +362,68 @@ class DataExportService {
       throw new Error(
         error.response?.data?.message ||
           error.message ||
-          "Failed to download file"
+          "Failed to download file",
+      );
+    }
+  }
+  // Download the New/Renewal diagnostic CSV for a given month/year (WMM only)
+  async downloadDiagnosticFile(month, year) {
+    try {
+      const filename = `NewVsRenewal_${month}_${year}.csv`;
+      const downloadUrl = `${BACKEND_URL}/data-export/download-diagnostic/${month}/${year}`;
+
+      // Method 1: Try using fetch to get the file and create blob
+      try {
+        const response = await fetch(downloadUrl, {
+          method: "GET",
+          credentials: "include",
+        });
+
+        if (!response.ok) {
+          throw new Error(`HTTP error! status: ${response.status}`);
+        }
+
+        const blob = await response.blob();
+        const url = window.URL.createObjectURL(blob);
+
+        const link = document.createElement("a");
+        link.href = url;
+        link.download = filename;
+        link.style.display = "none";
+
+        document.body.appendChild(link);
+        link.click();
+        document.body.removeChild(link);
+
+        // Clean up the object URL
+        setTimeout(() => window.URL.revokeObjectURL(url), 100);
+
+        return { success: true, message: "Download started" };
+      } catch (fetchError) {
+        console.warn(
+          "Fetch method failed, trying direct link method:",
+          fetchError,
+        );
+
+        // Method 2: Fallback to direct link method
+        const link = document.createElement("a");
+        link.href = downloadUrl;
+        link.download = filename;
+        link.target = "_blank";
+        link.style.display = "none";
+
+        document.body.appendChild(link);
+        link.click();
+        document.body.removeChild(link);
+
+        return { success: true, message: "Download started" };
+      }
+    } catch (error) {
+      console.error("Diagnostic download error:", error);
+      throw new Error(
+        error.response?.data?.message ||
+          error.message ||
+          "Failed to download diagnostic file",
       );
     }
   }
