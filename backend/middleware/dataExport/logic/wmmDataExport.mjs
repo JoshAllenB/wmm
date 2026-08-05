@@ -57,6 +57,140 @@ function getReportDates(month, year) {
   return { startOfMonth, endOfMonth, monthRegex };
 }
 
+function buildAddDateRangePipeline(startOfMonth, endOfMonth) {
+  return [
+    { $match: { adddate: { $exists: true, $ne: null } } },
+    {
+      $addFields: {
+        normalizedAddDate: {
+          $let: {
+            vars: {
+              datePart: {
+                $cond: {
+                  if: { $regexMatch: { input: "$adddate", regex: " " } },
+                  then: { $arrayElemAt: [{ $split: ["$adddate", " "] }, 0] },
+                  else: "$adddate",
+                },
+              },
+            },
+            in: {
+              $cond: {
+                if: { $regexMatch: { input: "$$datePart", regex: "/" } },
+                then: {
+                  $let: {
+                    vars: {
+                      year: {
+                        $arrayElemAt: [{ $split: ["$$datePart", "/"] }, 2],
+                      },
+                      month: {
+                        $toString: {
+                          $cond: {
+                            if: {
+                              $lt: [
+                                {
+                                  $strLenBytes: {
+                                    $arrayElemAt: [
+                                      { $split: ["$$datePart", "/"] },
+                                      0,
+                                    ],
+                                  },
+                                },
+                                2,
+                              ],
+                            },
+                            then: {
+                              $concat: [
+                                "0",
+                                {
+                                  $arrayElemAt: [
+                                    { $split: ["$$datePart", "/"] },
+                                    0,
+                                  ],
+                                },
+                              ],
+                            },
+                            else: {
+                              $arrayElemAt: [
+                                { $split: ["$$datePart", "/"] },
+                                0,
+                              ],
+                            },
+                          },
+                        },
+                      },
+                      day: {
+                        $toString: {
+                          $cond: {
+                            if: {
+                              $lt: [
+                                {
+                                  $strLenBytes: {
+                                    $arrayElemAt: [
+                                      { $split: ["$$datePart", "/"] },
+                                      1,
+                                    ],
+                                  },
+                                },
+                                2,
+                              ],
+                            },
+                            then: {
+                              $concat: [
+                                "0",
+                                {
+                                  $arrayElemAt: [
+                                    { $split: ["$$datePart", "/"] },
+                                    1,
+                                  ],
+                                },
+                              ],
+                            },
+                            else: {
+                              $arrayElemAt: [
+                                { $split: ["$$datePart", "/"] },
+                                1,
+                              ],
+                            },
+                          },
+                        },
+                      },
+                    },
+                    in: {
+                      $dateFromString: {
+                        dateString: {
+                          $concat: ["$$year", "-", "$$month", "-", "$$day"],
+                        },
+                        format: "%Y-%m-%d",
+                        timezone: "UTC",
+                        onError: null,
+                        onNull: null,
+                      },
+                    },
+                  },
+                },
+                else: {
+                  $dateFromString: {
+                    dateString: "$$datePart",
+                    format: "%Y-%m-%d",
+                    timezone: "UTC",
+                    onError: null,
+                    onNull: null,
+                  },
+                },
+              },
+            },
+          },
+        },
+      },
+    },
+    {
+      $match: {
+        normalizedAddDate: { $ne: null, $gte: startOfMonth, $lte: endOfMonth },
+      },
+    },
+  ];
+}
+
 // Create client type lookup map - moved outside function to avoid recreating on each call
 const TYPE_GROUPS = {
   "Priest and Religious": [
@@ -169,26 +303,7 @@ async function processMonthlyDistribution(
     // Step 1: Retrieve all required data in parallel
     sendProgressUpdate("Retrieving data from database...");
 
-    // Build the query for subscriptions added in this period
-    // For April/May (months 4 and 5), include both months since they're one billing period
-    let addDateQuery;
-    if (month === 4 || month === 5) {
-      // For April/May report, get subscriptions added in either April or May
-      addDateQuery = {
-        adddate: {
-          $gte: `${year}-04-01`,
-          $lte: `${year}-05-31`,
-        },
-      };
-    } else {
-      // For all other months, get subscriptions added in that specific month
-      addDateQuery = {
-        adddate: {
-          $gte: `${year}-${String(month).padStart(2, "0")}-01`,
-          $lte: `${year}-${String(month).padStart(2, "0")}-31`,
-        },
-      };
-    }
+    const addDatePipeline = buildAddDateRangePipeline(startOfMonth, endOfMonth);
 
     const [
       clients,
@@ -199,7 +314,7 @@ async function processMonthlyDistribution(
       ClientModel.find({}).lean(),
       WmmModel.find({}).lean(),
       ComplimentaryModel.find({}).lean(),
-      WmmModel.find(addDateQuery).lean(),
+      WmmModel.aggregate(addDatePipeline),
     ]);
 
     sendProgressUpdate(
