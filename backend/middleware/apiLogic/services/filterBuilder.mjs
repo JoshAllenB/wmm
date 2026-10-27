@@ -2005,95 +2005,84 @@ async function addServiceFilters(baseFilter, advancedFilterData) {
   }
 
   // Handle Calendar Entitlement Filter
+  // Entitled = subscription still running into December of the reference year
   if (advancedFilterData.calendarEntitledOnly) {
     try {
       const subscriptionType = advancedFilterData.subscriptionType || "WMM";
       const Model = await getSubscriptionModel(subscriptionType);
 
-      // Normalize expiry range to months (ignore day) if provided
-      // We will intersect entitlement with the selected Expiry Date range if present
-      let expiryStart = null;
-      let expiryEnd = null;
-      if (advancedFilterData.wmmExpiringFromDate) {
-        const d = parseDate(advancedFilterData.wmmExpiringFromDate);
-        if (d)
-          expiryStart = new Date(
-            Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), 1),
-          );
-      }
-      if (advancedFilterData.wmmExpiringToDate) {
-        const d = parseDate(advancedFilterData.wmmExpiringToDate);
-        if (d)
-          expiryEnd = new Date(
-            Date.UTC(
-              d.getUTCFullYear(),
-              d.getUTCMonth() + 1,
-              0,
-              23,
-              59,
-              59,
-              999,
-            ),
-          );
-      }
+      const monthStart = (v) => {
+        const d = parseDate(v);
+        return d
+          ? new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), 1))
+          : null;
+      };
+      const monthEnd = (v) => {
+        const d = parseDate(v);
+        return d
+          ? new Date(
+              Date.UTC(
+                d.getUTCFullYear(),
+                d.getUTCMonth() + 1,
+                0,
+                23,
+                59,
+                59,
+                999,
+              ),
+            )
+          : null;
+      };
 
-      // Build pipeline on enddate; if expiry range provided, match within it
-      const entitlementPipeline = [
-        ...createDatePipeline("enddate", subscriptionType),
+      const activeFrom = advancedFilterData.wmmActiveFromDate
+        ? monthStart(advancedFilterData.wmmActiveFromDate)
+        : null;
+      const activeTo = advancedFilterData.wmmActiveToDate
+        ? monthEnd(advancedFilterData.wmmActiveToDate)
+        : null;
+
+      // Reference year: taken from the range the user entered, else current year
+      const refSource =
+        advancedFilterData.wmmExpiringToDate ||
+        advancedFilterData.wmmExpiringFromDate ||
+        advancedFilterData.wmmActiveToDate ||
+        advancedFilterData.wmmActiveFromDate;
+      const refDate = refSource ? parseDate(refSource) : null;
+      const year = refDate
+        ? refDate.getUTCFullYear()
+        : new Date().getUTCFullYear();
+
+      const decStart = new Date(Date.UTC(year, 11, 1));
+      const yearEnd = new Date(Date.UTC(year, 11, 31, 23, 59, 59, 999));
+
+      const subsMatch = {
+        $lte: activeTo && activeTo < yearEnd ? activeTo : yearEnd,
+      };
+      if (activeFrom) subsMatch.$gte = activeFrom;
+
+      const pipeline = [
+        ...createDatePipeline("subsdate", subscriptionType),
+        { $addFields: { subsNorm: "$normalizedDate" } },
+        ...createDatePipeline("enddate", subscriptionType), // normalizedDate = enddate
+        {
+          $match: {
+            subsNorm: subsMatch,
+            normalizedDate: { $gte: decStart }, // still active in Dec (or later)
+          },
+        },
+        { $group: { _id: "$clientid" } },
       ];
 
-      if (expiryStart || expiryEnd) {
-        entitlementPipeline.push({
-          $match: {
-            normalizedDate: {
-              ...(expiryStart && { $gte: expiryStart }),
-              ...(expiryEnd && { $lte: expiryEnd }),
-            },
-          },
-        });
-      }
+      const docs = await Model.aggregate(pipeline);
+      const validClientIds = [
+        ...new Set(docs.map((d) => Number(d._id)).filter((id) => !isNaN(id))),
+      ];
 
-      // Project year/month for month-only comparisons and group by client+year
-      entitlementPipeline.push(
-        {
-          $project: {
-            clientid: 1,
-            year: { $year: "$normalizedDate" },
-            month: { $month: "$normalizedDate" },
-          },
-        },
-        {
-          $group: {
-            _id: { clientid: "$clientid", year: "$year" },
-            maxMonth: { $max: "$month" },
-          },
-        },
+      baseFilter.push(
+        validClientIds.length > 0
+          ? { id: { $in: validClientIds } }
+          : { id: -1 },
       );
-
-      const grouped = await Model.aggregate(entitlementPipeline);
-
-      // Determine entitlement per client within the (optional) expiry range years
-      const entitledSet = new Set();
-      for (const row of grouped) {
-        const clientId = Number(row._id.clientid);
-        if (isNaN(clientId)) continue;
-        const maxMonth = row.maxMonth; // 1..12
-        if (maxMonth >= 12) entitledSet.add(clientId);
-      }
-
-      // If an expiry range was given, only clients having at least one enddate in the range were considered above.
-      // If no expiry range is given, the above evaluates all years present in data.
-
-      let validClientIds = [...entitledSet];
-
-      // Deduplicate (defensive)
-      validClientIds = [...new Set(validClientIds)];
-
-      if (validClientIds.length > 0) {
-        baseFilter.push({ id: { $in: validClientIds } });
-      } else {
-        baseFilter.push({ id: -1 });
-      }
     } catch (error) {
       console.error("Error in calendar entitlement filtering:", error);
       baseFilter.push({ id: -1 });
@@ -2661,7 +2650,7 @@ async function addDateFilters(baseFilter, advancedFilterData) {
   // Use the top-level createDatePipeline for robust date normalization across all models
 
   // Combined handler toggle for Active/Expiry so they work together
-  let combinedActiveExpiryHandled = false;
+  let combinedActiveExpiryHandled = !!advancedFilterData.calendarEntitledOnly;
 
   // Handle adddate_regex filter (optimized for subscription type)
   if (advancedFilterData.adddate_regex) {
@@ -3171,8 +3160,8 @@ async function addDateFilters(baseFilter, advancedFilterData) {
   }
   // Handle WMM Active Subscription Filter
   if (
-    (!combinedActiveExpiryHandled && advancedFilterData.wmmActiveFromDate) ||
-    advancedFilterData.wmmActiveToDate
+    !combinedActiveExpiryHandled &&
+    (advancedFilterData.wmmActiveFromDate || advancedFilterData.wmmActiveToDate)
   ) {
     try {
       const Model = await getSubscriptionModel(
@@ -3245,8 +3234,9 @@ async function addDateFilters(baseFilter, advancedFilterData) {
 
   // Handle Expiring Subscription Filter (supports WMM, Promo, Complimentary)
   if (
-    (!combinedActiveExpiryHandled && advancedFilterData.wmmExpiringFromDate) ||
-    advancedFilterData.wmmExpiringToDate
+    !combinedActiveExpiryHandled &&
+    (advancedFilterData.wmmExpiringFromDate ||
+      advancedFilterData.wmmExpiringToDate)
   ) {
     try {
       const subscriptionType = advancedFilterData.subscriptionType || "WMM";
