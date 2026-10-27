@@ -9,7 +9,7 @@ import {
 import { Checkbox } from "../UI/ShadCN/checkbox";
 import { Button } from "../UI/ShadCN/button";
 import { useUser } from "../../utils/Hooks/userProvider";
-import ViewColumnIcon from "@mui/icons-material/ViewColumn";
+import ViewColumnIcon from "@mui/icons-material/esm/ViewColumn";
 import { useEffect, useRef } from "react";
 
 export function ColumnToggle({

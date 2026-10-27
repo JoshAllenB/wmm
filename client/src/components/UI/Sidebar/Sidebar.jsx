@@ -7,18 +7,18 @@ import {
   SubMenu,
 } from "react-pro-sidebar";
 import { Link, useNavigate, useLocation } from "react-router-dom";
-import AdminPanelSettingsSharpIcon from "@mui/icons-material/AdminPanelSettingsSharp";
-import AccountBalanceIcon from "@mui/icons-material/AccountBalance";
-import MenuSharpIcon from "@mui/icons-material/MenuSharp";
-import GroupsSharpIcon from "@mui/icons-material/GroupsSharp";
-import SettingsIcon from "@mui/icons-material/Settings";
-import ListIcon from "@mui/icons-material/List";
-import LocationOnIcon from "@mui/icons-material/LocationOn";
-import DownloadIcon from "@mui/icons-material/Download";
-import PeopleIcon from "@mui/icons-material/People";
-import BackupIcon from "@mui/icons-material/Backup";
-import AccountCircleSharpIcon from "@mui/icons-material/AccountCircleSharp";
-import VolunteerActivismIcon from "@mui/icons-material/VolunteerActivism";
+import AdminPanelSettingsSharpIcon from "@mui/icons-material/esm/AdminPanelSettingsSharp";
+import AccountBalanceIcon from "@mui/icons-material/esm/AccountBalance";
+import MenuSharpIcon from "@mui/icons-material/esm/MenuSharp";
+import GroupsSharpIcon from "@mui/icons-material/esm/GroupsSharp";
+import SettingsIcon from "@mui/icons-material/esm/Settings";
+import ListIcon from "@mui/icons-material/esm/List";
+import LocationOnIcon from "@mui/icons-material/esm/LocationOn";
+import DownloadIcon from "@mui/icons-material/esm/Download";
+import PeopleIcon from "@mui/icons-material/esm/People";
+import BackupIcon from "@mui/icons-material/esm/Backup";
+import AccountCircleSharpIcon from "@mui/icons-material/esm/AccountCircleSharp";
+import VolunteerActivismIcon from "@mui/icons-material/esm/VolunteerActivism";
 import { useUser } from "../../../utils/Hooks/userProvider";
 import { useUserPreferences } from "../../../utils/Hooks/useUserPreferences";
 import {
