@@ -7,8 +7,8 @@ import {
   TableHead,
   TableHeader,
 } from "../UI/ShadCN/table";
-import ArrowDropDownSharp from "@mui/icons-material/ArrowDropDownSharp";
-import ArrowDropUpSharp from "@mui/icons-material/ArrowDropUpSharp";
+import ArrowDropDownSharp from "@mui/icons-material/esm/ArrowDropDownSharp";
+import ArrowDropUpSharp from "@mui/icons-material/esm/ArrowDropUpSharp";
 import Tooltip from "@mui/material/Tooltip";
 import LinearProgress from "@mui/material/LinearProgress";
 import React, { useMemo, useState } from "react";

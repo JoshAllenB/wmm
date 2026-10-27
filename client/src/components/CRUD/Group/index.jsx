@@ -1,8 +1,8 @@
 import React, { useState, useEffect, useMemo } from "react";
 import axios from "axios";
-import EditIcon from "@mui/icons-material/Edit";
-import DeleteIcon from "@mui/icons-material/Delete";
-import AddIcon from "@mui/icons-material/Add";
+import EditIcon from "@mui/icons-material/esm/Edit";
+import DeleteIcon from "@mui/icons-material/esm/Delete";
+import AddIcon from "@mui/icons-material/esm/Add";
 import { useToast } from "../../../components/UI/ShadCN/hooks/use-toast";
 import GroupForm from "./GroupForm";
 import { fetchGroups as fetchGroupsUtil } from "../../../components/Table/Data/utilData";

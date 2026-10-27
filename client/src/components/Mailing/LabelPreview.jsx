@@ -349,7 +349,7 @@ const LabelItem = ({
 
   // Check for special role and CMC group
   const isSpecialRole = ["HRG", "FOM", "CAL"].some((role) =>
-    userRole?.includes(role)
+    userRole?.includes(role),
   );
   const group = (rowData.group || "").toUpperCase();
   const isCMCGroup = group === "CMC" || group.includes("CMC");
@@ -383,20 +383,12 @@ const LabelItem = ({
       }}
     >
       <p style={commonParagraphStyle}>
-        {
-          isSpecialRole
-            ? (isCMCGroup
-                ? `${formatClientId(rowData.id)} - CMC`
-                : `${formatClientId(rowData.id)}`) +
-              (rowData.acode ? `/${rowData.acode}` : "")
-            : `${formatClientIdWithType(
-                rowData.id,
-                rowSubscriptionType
-              )}$${"{"}`.slice(
-                0,
-                -2
-              ) /* placeholder to avoid template confusion */
-        }
+        {isSpecialRole
+          ? (isCMCGroup
+              ? `${formatClientId(rowData.id)} - CMC`
+              : `${formatClientId(rowData.id)}`) +
+            (rowData.acode ? `/${rowData.acode}` : "")
+          : formatClientIdWithType(rowData.id, rowSubscriptionType)}
         {!isSpecialRole &&
           !shouldHideExpiryAndCopies &&
           ` - ${enddate} - ${copies}cps/${rowData.acode || ""}`}
