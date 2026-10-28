@@ -2055,22 +2055,39 @@ async function addServiceFilters(baseFilter, advancedFilterData) {
       const decStart = new Date(Date.UTC(year, 11, 1));
       const yearEnd = new Date(Date.UTC(year, 11, 31, 23, 59, 59, 999));
 
-      const subsMatch = {
-        $lte: activeTo && activeTo < yearEnd ? activeTo : yearEnd,
-      };
-      if (activeFrom) subsMatch.$gte = activeFrom;
+      const expiryFloor = advancedFilterData.wmmExpiringFromDate
+        ? monthStart(advancedFilterData.wmmExpiringFromDate)
+        : new Date(0);
+      const subsCutoff = activeTo && activeTo < yearEnd ? activeTo : yearEnd;
 
       const pipeline = [
         ...createDatePipeline("subsdate", subscriptionType),
         { $addFields: { subsNorm: "$normalizedDate" } },
         ...createDatePipeline("enddate", subscriptionType),
         {
-          $match: {
-            subsNorm: subsMatch,
-            normalizedDate: { $gte: decStart },
+          $group: {
+            _id: "$clientid",
+            activeAtCutoff: {
+              $max: {
+                $cond: [
+                  {
+                    $and: [
+                      { $lte: ["$subsNorm", subsCutoff] },
+                      { $gte: ["$normalizedDate", expiryFloor] },
+                      ...(activeFrom
+                        ? [{ $gte: ["$subsNorm", activeFrom] }]
+                        : []),
+                    ],
+                  },
+                  1,
+                  0,
+                ],
+              },
+            },
+            latestEnd: { $max: "$normalizedDate" },
           },
         },
-        { $group: { _id: "$clientid" } },
+        { $match: { activeAtCutoff: 1, latestEnd: { $gte: decStart } } },
       ];
 
       const docs = await Model.aggregate(pipeline);
