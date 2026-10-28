@@ -183,6 +183,15 @@ function createFilteredRecords(records, advancedFilterData, modelType) {
 
   if (!hasDateFilters) return null;
 
+  // Calendar entitlement is decided per client (see calendarEntitlementOnly filter),
+  // so don't narrow the display to the records that match the date window.
+  if (
+    advancedFilterData.calendarEntitledOnly &&
+    /wmm|promo|complimentary/i.test(modelType || "")
+  ) {
+    return null; // Don't apply date filters for calendar entitlements
+  }
+
   // Special-case: when the requester asked for "renewedOnly" together with
   // an expiry range (wmmExpiringFromDate / wmmExpiringToDate), we should
   // show renewal/subscription records (subsdate after the expiry cutoff)
@@ -228,7 +237,7 @@ function createFilteredRecords(records, advancedFilterData, modelType) {
 
   // Default behaviour: filter records based on the various date filters
   const filteredRecords = records.filter((record) =>
-    recordMatchesDateFilters(record, advancedFilterData, modelType)
+    recordMatchesDateFilters(record, advancedFilterData, modelType),
   );
 
   // Only return filtered records if there are any matches
@@ -238,7 +247,7 @@ function createFilteredRecords(records, advancedFilterData, modelType) {
 export async function aggregateClientData(
   clients,
   modelNames,
-  advancedFilterData = {}
+  advancedFilterData = {},
 ) {
   // Validate input
   if (!clients || clients.length === 0) {
@@ -251,7 +260,7 @@ export async function aggregateClientData(
 
   if (isLargeDataset) {
     console.warn(
-      `Large batch detected: ${clients.length} clients. Using optimized processing.`
+      `Large batch detected: ${clients.length} clients. Using optimized processing.`,
     );
   }
 
@@ -263,7 +272,7 @@ export async function aggregateClientData(
 
   // Replace WmmModel (case-insensitive) with appropriate subscription model
   const wmmIndex = modelNames.findIndex(
-    (name) => String(name).toLowerCase() === "wmmmodel"
+    (name) => String(name).toLowerCase() === "wmmmodel",
   );
   if (wmmIndex !== -1) {
     adjustedModelNames = [...modelNames];
@@ -275,14 +284,14 @@ export async function aggregateClientData(
         1,
         "WmmModel",
         "PromoModel",
-        "ComplimentaryModel"
+        "ComplimentaryModel",
       );
       // Ensure HRG, FOM, CAL are also included if not already present
       const otherServices = ["HrgModel", "FomModel", "CalModel"];
       otherServices.forEach((model) => {
         if (
           !adjustedModelNames.some(
-            (name) => String(name).toLowerCase() === model.toLowerCase()
+            (name) => String(name).toLowerCase() === model.toLowerCase(),
           )
         ) {
           adjustedModelNames.push(model);
@@ -293,8 +302,8 @@ export async function aggregateClientData(
         subscriptionType === "Promo"
           ? "PromoModel"
           : subscriptionType === "Complimentary"
-          ? "ComplimentaryModel"
-          : "WmmModel";
+            ? "ComplimentaryModel"
+            : "WmmModel";
       adjustedModelNames.splice(wmmIndex, 1, replacement);
     }
   } else {
@@ -312,7 +321,7 @@ export async function aggregateClientData(
       allServiceModels.forEach((model) => {
         if (
           !modelNames.some(
-            (name) => String(name).toLowerCase() === model.toLowerCase()
+            (name) => String(name).toLowerCase() === model.toLowerCase(),
           )
         ) {
           adjustedModelNames.push(model);
@@ -323,11 +332,11 @@ export async function aggregateClientData(
         subscriptionType === "Promo"
           ? "PromoModel"
           : subscriptionType === "Complimentary"
-          ? "ComplimentaryModel"
-          : "WmmModel";
+            ? "ComplimentaryModel"
+            : "WmmModel";
       if (
         !modelNames.some(
-          (name) => String(name).toLowerCase() === desired.toLowerCase()
+          (name) => String(name).toLowerCase() === desired.toLowerCase(),
         )
       ) {
         adjustedModelNames = [...modelNames, desired];
@@ -346,7 +355,7 @@ export async function aggregateClientData(
       clientIds,
       advancedFilterData,
       subscriptionType,
-      modelDataMap
+      modelDataMap,
     );
   }
 
@@ -357,7 +366,7 @@ export async function aggregateClientData(
     clientIds,
     advancedFilterData,
     subscriptionType,
-    modelDataMap
+    modelDataMap,
   );
 }
 
@@ -370,7 +379,7 @@ async function aggregateClientDataOptimized(
   clientIds,
   advancedFilterData,
   subscriptionType,
-  modelDataMap
+  modelDataMap,
 ) {
   // Process models in smaller batches to reduce memory pressure
   const BATCH_SIZE = 3; // Process 3 models at a time
@@ -388,7 +397,7 @@ async function aggregateClientDataOptimized(
         const pipeline = buildOptimizedAggregationPipeline(
           Model.modelName,
           clientIds,
-          advancedFilterData
+          advancedFilterData,
         );
         const result = await Model.aggregate(pipeline);
         return { modelName, data: result, success: true };
@@ -405,7 +414,7 @@ async function aggregateClientDataOptimized(
       modelDataResults,
       modelDataMap,
       advancedFilterData,
-      subscriptionType
+      subscriptionType,
     );
 
     // Force garbage collection between batches if available
@@ -426,7 +435,7 @@ async function aggregateClientDataStandard(
   clientIds,
   advancedFilterData,
   subscriptionType,
-  modelDataMap
+  modelDataMap,
 ) {
   // Process model data in parallel with error handling
   const modelDataPromises = adjustedModelNames.map(async (modelName) => {
@@ -435,7 +444,7 @@ async function aggregateClientDataStandard(
       const pipeline = buildAggregationPipeline(
         Model.modelName,
         clientIds,
-        advancedFilterData
+        advancedFilterData,
       );
       const result = await Model.aggregate(pipeline);
       return { modelName, data: result, success: true };
@@ -450,7 +459,7 @@ async function aggregateClientDataStandard(
     modelDataResults,
     modelDataMap,
     advancedFilterData,
-    subscriptionType
+    subscriptionType,
   );
 
   return createCombinedData(clients, modelDataMap, subscriptionType);
@@ -463,7 +472,7 @@ function processModelDataResults(
   modelDataResults,
   modelDataMap,
   advancedFilterData,
-  subscriptionType
+  subscriptionType,
 ) {
   modelDataResults.forEach(({ modelName, data, success }) => {
     if (!success) return; // Skip failed aggregations
@@ -478,7 +487,7 @@ function processModelDataResults(
       const filteredRecords = filterRecords(
         item.records || [],
         advancedFilterData,
-        modelName
+        modelName,
       );
 
       const dataObject = {
@@ -490,7 +499,7 @@ function processModelDataResults(
       const dateFilteredRecords = createFilteredRecords(
         item.records || [],
         advancedFilterData,
-        modelName
+        modelName,
       );
 
       if (dateFilteredRecords) {
@@ -564,7 +573,7 @@ function createCombinedData(clients, modelDataMap, subscriptionType) {
 function buildOptimizedAggregationPipeline(
   modelName,
   clientIds,
-  advancedFilterData
+  advancedFilterData,
 ) {
   const baseMatch = {
     clientid: { $in: clientIds.map((id) => parseInt(id)) },
@@ -950,7 +959,7 @@ function filterRecords(records, advancedFilterData, modelName) {
       (record) =>
         record.adduser === username ||
         (typeof record.adduser === "string" &&
-          record.adduser.toLowerCase() === username.toLowerCase())
+          record.adduser.toLowerCase() === username.toLowerCase()),
     );
   }
 
@@ -959,11 +968,11 @@ function filterRecords(records, advancedFilterData, modelName) {
   if (modelType.includes("hrg") || modelType.includes("fom")) {
     if (advancedFilterData.showActiveOnly) {
       filteredRecords = filteredRecords.filter(
-        (record) => record.unsubscribe !== 1 && record.unsubscribe !== true
+        (record) => record.unsubscribe !== 1 && record.unsubscribe !== true,
       );
     } else if (advancedFilterData.subscriptionStatus === "unsubscribed") {
       filteredRecords = filteredRecords.filter(
-        (record) => record.unsubscribe === 1 || record.unsubscribe === true
+        (record) => record.unsubscribe === 1 || record.unsubscribe === true,
       );
     }
   }
