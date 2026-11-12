@@ -68,6 +68,35 @@ const buildAreaStringFrom = (data = {}) => {
   return parts.length > 0 ? parts.join(" | ") : "";
 };
 
+// Subscription types where saving the same record twice should be ignored
+const DUPLICATE_GUARDED_ROLES = ["WMM", "PROMO", "COMP"];
+
+const normalizeRef = (v) => (v ?? "").toString().trim().toUpperCase();
+const normalizeAmt = (v) => {
+  const n = Number(v);
+  return Number.isFinite(n) ? n : 0;
+};
+
+// Returns the existing record if an identical one is already saved for this client
+// (same client, same start/end dates, same payment ref and amount)
+const findDuplicateSubscription = async (RoleModel, clientid, data) => {
+  if (!data?.subsdate || !data?.enddate) return null;
+
+  const candidates = await RoleModel.find({
+    clientid,
+    subsdate: data.subsdate,
+    enddate: data.enddate,
+  }).lean();
+
+  return (
+    candidates.find(
+      (r) =>
+        normalizeRef(r.paymtref) === normalizeRef(data.paymtref) &&
+        normalizeAmt(r.paymtamt) === normalizeAmt(data.paymtamt),
+    ) || null
+  );
+};
+
 dotenv.config();
 
 const router = express.Router();
@@ -798,6 +827,26 @@ router.put("/update/:id", verifyToken, async (req, res) => {
               numericFields,
             );
 
+            // Skip if an identical subscription record already exists for this client
+            // (protects against double submits and retries)
+            if (DUPLICATE_GUARDED_ROLES.includes(roleType)) {
+              const duplicate = await findDuplicateSubscription(
+                RoleModel,
+                parseInt(id),
+                sanitizedRoleData,
+              );
+              if (duplicate) {
+                roleResults.push({
+                  roleType,
+                  success: false,
+                  duplicate: true,
+                  message: "An identical subscription record already exists",
+                  data: duplicate,
+                });
+                continue;
+              }
+            }
+
             const roleSpecificData = {
               id: newRoleSpecificId,
               clientid: parseInt(id),
@@ -1047,82 +1096,8 @@ router.put("/update/:id", verifyToken, async (req, res) => {
           .lean(),
       ]);
 
-    // WebSocket updates
-    if (req.io) {
-      // Reuse already fetched data - no need to query again
-
-      // Get services from roleResults
-      const services = roleResults.map((result) => result.roleType);
-
-      // Emit the updated client data with all subscription data
-      req.io.emit("data-update", [
-        {
-          type: "update",
-          data: {
-            ...updatedClient.toObject(),
-            services: services,
-            wmmData: { records: wmmData || [] },
-            hrgData: { records: hrgData || [] },
-            fomData: { records: fomData || [] },
-            calData: { records: calData || [] },
-            promoData: { records: promoData || [] },
-            complimentaryData: { records: complimentaryData || [] },
-          },
-        },
-      ]);
-
-      // Then fetch and emit the filtered data
-      const {
-        filter,
-        group,
-        pageSize = 20,
-        page = 1,
-        ...advancedFilterData
-      } = req.query;
-
-      // Use the DataService to fetch filtered data
-      const results = await dataService.fetchData({
-        modelNames: [
-          "WmmModel",
-          "HrgModel",
-          "FomModel",
-          "CalModel",
-          "PromoModel",
-          "ComplimentaryModel",
-        ],
-        filter,
-        page: parseInt(page),
-        limit: parseInt(pageSize),
-        pageSize: parseInt(pageSize),
-        group,
-        clientIds: null,
-        advancedFilterData,
-      });
-
-      let { combinedData, clientServices } = results;
-
-      // Merge clientServices into combinedData
-      combinedData = combinedData.map((client) => {
-        const clientService = clientServices.find(
-          (service) => service.clientId === client.id,
-        );
-        return {
-          ...client,
-          services: clientService ? clientService.services : [],
-        };
-      });
-
-      // Emit the filtered data update
-      req.io.emit("data-update", {
-        type: "filter-update",
-        data: {
-          combinedData,
-          updatedClientId: parseInt(id),
-        },
-      });
-    }
-
     // Include all subscription data in the response
+    // Reply to the client now so a slow websocket refresh can't hold up the save
     const responseData = {
       success: true,
       client: updatedClient,
@@ -1136,6 +1111,85 @@ router.put("/update/:id", verifyToken, async (req, res) => {
     };
 
     res.json(responseData);
+
+    // WebSocket updates (runs after the response is sent)
+    try {
+      if (req.io) {
+        // Reuse already fetched data - no need to query again
+
+        // Get services from roleResults
+        const services = roleResults.map((result) => result.roleType);
+
+        // Emit the updated client data with all subscription data
+        req.io.emit("data-update", [
+          {
+            type: "update",
+            data: {
+              ...updatedClient.toObject(),
+              services: services,
+              wmmData: { records: wmmData || [] },
+              hrgData: { records: hrgData || [] },
+              fomData: { records: fomData || [] },
+              calData: { records: calData || [] },
+              promoData: { records: promoData || [] },
+              complimentaryData: { records: complimentaryData || [] },
+            },
+          },
+        ]);
+
+        // Then fetch and emit the filtered data
+        const {
+          filter,
+          group,
+          pageSize = 20,
+          page = 1,
+          ...advancedFilterData
+        } = req.query;
+
+        // Use the DataService to fetch filtered data
+        const results = await dataService.fetchData({
+          modelNames: [
+            "WmmModel",
+            "HrgModel",
+            "FomModel",
+            "CalModel",
+            "PromoModel",
+            "ComplimentaryModel",
+          ],
+          filter,
+          page: parseInt(page),
+          limit: parseInt(pageSize),
+          pageSize: parseInt(pageSize),
+          group,
+          clientIds: null,
+          advancedFilterData,
+        });
+
+        let { combinedData, clientServices } = results;
+
+        // Merge clientServices into combinedData
+        combinedData = combinedData.map((client) => {
+          const clientService = clientServices.find(
+            (service) => service.clientId === client.id,
+          );
+          return {
+            ...client,
+            services: clientService ? clientService.services : [],
+          };
+        });
+
+        // Emit the filtered data update
+        req.io.emit("data-update", {
+          type: "filter-update",
+          data: {
+            combinedData,
+            updatedClientId: parseInt(id),
+          },
+        });
+      }
+    } catch (socketErr) {
+      console.error("Post-response socket refresh failed:", socketErr);
+    }
   } catch (err) {
     console.error("\n=== Update Process Failed ===");
     console.error("Error updating client:", err);
