@@ -30,6 +30,7 @@ import {
   hasSubscriptionData as checkSubscriptionData,
 } from "./modules";
 import SubscriptionTypeSelector from "./modules/SubscriptionTypeSelector";
+import { useToast } from "../../UI/ShadCN/hooks/use-toast";
 
 // Utility function to format date to "yyyy-MM-dd"
 const formatDateToInput = (date) => {
@@ -58,7 +59,7 @@ const Add = ({
 
   // Local state for subscription type
   const [subscriptionType, setSubscriptionType] = useState(
-    initialSubscriptionType
+    initialSubscriptionType,
   );
 
   // Array of month names for the dropdown
@@ -140,6 +141,9 @@ const Add = ({
   const [subclasses, setSubclasses] = useState([]);
   const [types, setTypes] = useState([]);
   const [selectedRole, setSelectedRole] = useState("HRG"); // Default to HRG
+  const { toast } = useToast();
+  const [isSubmitting, setIsSubmitting] = useState(false);
+  const submittingRef = useRef(false);
 
   // Initialize duplicate checker hook
   const {
@@ -205,7 +209,7 @@ const Add = ({
     const userRole = Object.keys(roleConfigs).find((role) => hasRole(role));
     if (userRole && roleConfigs[userRole]) {
       const initialRoleData = Object.keys(
-        roleConfigs[userRole].groupFields
+        roleConfigs[userRole].groupFields,
       ).reduce((acc, field) => {
         acc[field] = "";
         return acc;
@@ -277,7 +281,7 @@ const Add = ({
     const fetchGroups = async () => {
       try {
         const response = await axios.get(
-          `http://${import.meta.env.VITE_IP_ADDRESS}:3001/util/groups`
+          `http://${import.meta.env.VITE_IP_ADDRESS}:3001/util/groups`,
         );
         setGroups(response.data);
       } catch (error) {
@@ -332,7 +336,7 @@ const Add = ({
       const formattedAddress = formatAddressLines(
         addressData,
         formData.area,
-        areaData
+        areaData,
       );
       setCombinedAddress(formattedAddress);
     }
@@ -731,7 +735,7 @@ const Add = ({
       const formattedAddress = formatAddressLines(
         newAddressData,
         formData.area,
-        areaData
+        areaData,
       );
       setCombinedAddress(formattedAddress);
 
@@ -791,7 +795,7 @@ const Add = ({
         const formattedAddress = formatAddressLines(
           newAddressData,
           value,
-          areaData
+          areaData,
         );
         setCombinedAddress(formattedAddress);
 
@@ -835,7 +839,7 @@ const Add = ({
     if (field === "acode" && value && /^\d+$/.test(value)) {
       console.warn("Area code must contain letters (e.g., NCR, CAR, R01)");
       setValidationError(
-        "Area code must contain letters (e.g., NCR, CAR, R01)"
+        "Area code must contain letters (e.g., NCR, CAR, R01)",
       );
       return;
     }
@@ -1032,12 +1036,12 @@ const Add = ({
       // If user selected a subscription, ensure required fields are present
       const hasAnySubscriptionData = checkSubscriptionData(
         formData,
-        roleSpecificData
+        roleSpecificData,
       );
 
       if (!hasAnySubscriptionData) {
         setValidationError(
-          "Please complete the required subscription fields before submitting."
+          "Please complete the required subscription fields before submitting.",
         );
         return;
       }
@@ -1046,16 +1050,16 @@ const Add = ({
       if (subscriptionType === "WMM") {
         const hasAmount = Boolean(
           roleSpecificData?.paymtamt &&
-            String(roleSpecificData.paymtamt).trim() !== ""
+          String(roleSpecificData.paymtamt).trim() !== "",
         );
         const hasMasses = Boolean(
           roleSpecificData?.paymtmasses &&
-            String(roleSpecificData.paymtmasses).trim() !== ""
+          String(roleSpecificData.paymtmasses).trim() !== "",
         );
 
         if (!hasAmount && !hasMasses) {
           setValidationError(
-            "Please provide either Payment Amount or Masses for the subscription."
+            "Please provide either Payment Amount or Masses for the subscription.",
           );
           return;
         }
@@ -1071,38 +1075,38 @@ const Add = ({
         // WMM now uses the common subStart*/subEnd* fields and subscriptionFreq
         startPresent = Boolean(
           formData?.subStartMonth &&
-            formData?.subStartDay &&
-            formData?.subStartYear
+          formData?.subStartDay &&
+          formData?.subStartYear,
         );
         endPresent = Boolean(
-          formData?.subEndMonth && formData?.subEndDay && formData?.subEndYear
+          formData?.subEndMonth && formData?.subEndDay && formData?.subEndYear,
         );
         durationPresent = Boolean(
           formData?.subscriptionFreq &&
-            String(formData.subscriptionFreq).trim() !== ""
+          String(formData.subscriptionFreq).trim() !== "",
         );
         // Subclass remains on roleSpecificData for WMM
         subclassPresent = Boolean(
           roleSpecificData?.subsclass &&
-            String(roleSpecificData.subsclass).trim() !== ""
+          String(roleSpecificData.subsclass).trim() !== "",
         );
       } else {
         // For non-WMM subscriptions, dates come from subStart*/subEnd* parts
         startPresent = Boolean(
           formData?.subStartMonth &&
-            formData?.subStartDay &&
-            formData?.subStartYear
+          formData?.subStartDay &&
+          formData?.subStartYear,
         );
         endPresent = Boolean(
-          formData?.subEndMonth && formData?.subEndDay && formData?.subEndYear
+          formData?.subEndMonth && formData?.subEndDay && formData?.subEndYear,
         );
         durationPresent = Boolean(
           formData?.subscriptionFreq &&
-            String(formData.subscriptionFreq).trim() !== ""
+          String(formData.subscriptionFreq).trim() !== "",
         );
         // Subclass for non-WMM is stored on formData
         subclassPresent = Boolean(
-          formData?.subsclass && String(formData.subsclass).trim() !== ""
+          formData?.subsclass && String(formData.subsclass).trim() !== "",
         );
       }
 
@@ -1113,7 +1117,7 @@ const Add = ({
         !subclassPresent
       ) {
         setValidationError(
-          "Subscription Start, End, Duration, and Subclass are required."
+          "Subscription Start, End, Duration, and Subclass are required.",
         );
         return;
       }
@@ -1176,6 +1180,8 @@ const Add = ({
   };
 
   const handleConfirmedSubmit = async () => {
+    // Block double clicks while a save is in flight
+    if (submittingRef.current) return;
     // Final validation check for area code before submission
     if (!areaData.acode || areaData.acode.trim() === "") {
       setValidationError("Area code is required");
@@ -1301,6 +1307,9 @@ const Add = ({
       adddate: formatDate(new Date()),
     };
 
+    submittingRef.current = true;
+    setIsSubmitting(true);
+
     try {
       // Attach current fetch/query params so the backend can re-run filters if needed
       const params = new URLSearchParams();
@@ -1351,11 +1360,36 @@ const Add = ({
             onAfterDuplicateEditSuccess();
           }, 100);
         }
+
+        toast({
+          title: "Client Added Successfully",
+          description:
+            `${clientData.fname || ""} ${clientData.lname || ""} ${clientData.company || ""}`.trim(),
+          duration: 5000,
+        });
+        closeModal(); // also closes the confirmation dialog
+      } else {
+        toast({
+          title: "Add Failed",
+          description: response.data?.message || "Failed to add client.",
+          variant: "destructive",
+        });
       }
     } catch (error) {
       console.error("Error submitting form:", error);
-      // Don't show toast here - let the confirmation dialog handle it
-      throw error; // Re-throw the error so the dialog can handle it
+      toast({
+        title: "Error Adding Client",
+        description:
+          error.response?.data?.message ||
+          error.response?.data?.error ||
+          error.message ||
+          "Failed to add client. Please try again.",
+        variant: "destructive",
+        duration: 5000,
+      });
+    } finally {
+      submittingRef.current = false;
+      setIsSubmitting(false);
     }
   };
 
@@ -1420,7 +1454,7 @@ const Add = ({
         // If it doesn't have records property, create one
         formattedData.wmmData = {
           records: [formattedData.wmmData].filter(
-            (item) => Object.keys(item).length > 0
+            (item) => Object.keys(item).length > 0,
           ),
         };
       }
@@ -1436,7 +1470,7 @@ const Add = ({
       } else if (!formattedData.hrgData.records) {
         formattedData.hrgData = {
           records: [formattedData.hrgData].filter(
-            (item) => Object.keys(item).length > 0
+            (item) => Object.keys(item).length > 0,
           ),
         };
       }
@@ -1449,7 +1483,7 @@ const Add = ({
       } else if (!formattedData.fomData.records) {
         formattedData.fomData = {
           records: [formattedData.fomData].filter(
-            (item) => Object.keys(item).length > 0
+            (item) => Object.keys(item).length > 0,
           ),
         };
       }
@@ -1462,7 +1496,7 @@ const Add = ({
       } else if (!formattedData.calData.records) {
         formattedData.calData = {
           records: [formattedData.calData].filter(
-            (item) => Object.keys(item).length > 0
+            (item) => Object.keys(item).length > 0,
           ),
         };
       }
@@ -1556,7 +1590,7 @@ const Add = ({
         setFormData((prev) => ({ ...prev, acode: value }));
       }
     },
-    [setAreaData, setFormData, setAddressData]
+    [setAreaData, setFormData, setAddressData],
   );
 
   // After all state declarations, before return:
@@ -1688,7 +1722,7 @@ const Add = ({
     const formattedAddress = formatAddressLines(
       addressData,
       formData.area,
-      areaData
+      areaData,
     );
     setCombinedAddress(formattedAddress);
   };
@@ -2251,7 +2285,7 @@ const Add = ({
                             <div className="mb-4">
                               <h2
                                 className={`${getRoleHeaderClasses(
-                                  selectedRole
+                                  selectedRole,
                                 )} p-2 font-bold text-center text-xl md:text-2xl rounded`}
                               >
                                 {getRoleFullName(selectedRole)}
@@ -2677,6 +2711,7 @@ const Add = ({
               calData={calData}
               mode="add"
               hasRole={hasRole}
+              isSubmitting={isSubmitting}
             />
           )}
         </Modal>
