@@ -174,6 +174,7 @@ const Edit = ({ rowData, onClose, onEditSuccess, mode = "edit" }) => {
   const dirtyClientFieldsRef = useRef(new Set());
   // Track subscription/role fields touched to avoid saving untouched defaults
   const dirtySubscriptionFieldsRef = useRef(new Set());
+  const submittingRef = useRef(false);
   const [roleSpecificData, setRoleSpecificData] = useState({
     recvdate: "",
     recvdateMonth: "",
@@ -336,8 +337,32 @@ const Edit = ({ rowData, onClose, onEditSuccess, mode = "edit" }) => {
     };
   };
 
+  // Finds an existing subscription identical to the one being added
+  // (same dates, payment ref and amount), so we can warn before saving
+  const findExistingDuplicate = (candidate) => {
+    if (!candidate?.subsdate || !candidate?.enddate) return null;
+
+    const dayKey = (d) => {
+      const p = parseDate(d);
+      return p && !isNaN(p.getTime()) ? p.toDateString() : "";
+    };
+    const ref = (v) => (v ?? "").toString().trim().toUpperCase();
+    const amt = (v) => Number(v) || 0;
+
+    return (
+      availableSubscriptions.find(
+        (s) =>
+          dayKey(s.subsdate) === dayKey(candidate.subsdate) &&
+          dayKey(s.enddate) === dayKey(candidate.enddate) &&
+          ref(s.paymtref) === ref(candidate.paymtref) &&
+          amt(s.paymtamt) === amt(candidate.paymtamt),
+      ) || null
+    );
+  };
+
   // Preview state for confirmation dialog
   const [previewClientDiff, setPreviewClientDiff] = useState(null);
+  const [duplicateSubscription, setDuplicateSubscription] = useState(null);
   const [previewNoSubscriptionIncluded, setPreviewNoSubscriptionIncluded] =
     useState(false);
   // Subscription validation state
@@ -882,19 +907,26 @@ const Edit = ({ rowData, onClose, onEditSuccess, mode = "edit" }) => {
 
         if (subscriptionType === "Promo" && rowData.promoData) {
           const promoRecords = rowData.promoData.records || rowData.promoData;
-          firstRecord = Array.isArray(promoRecords) && promoRecords.length > 0
-            ? promoRecords[promoRecords.length - 1]  // Get most recent (last)
-            : null;
-        } else if (subscriptionType === "Complimentary" && rowData.complimentaryData) {
-          const compRecords = rowData.complimentaryData.records || rowData.complimentaryData;
-          firstRecord = Array.isArray(compRecords) && compRecords.length > 0
-            ? compRecords[compRecords.length - 1]
-            : null;
+          firstRecord =
+            Array.isArray(promoRecords) && promoRecords.length > 0
+              ? promoRecords[promoRecords.length - 1] // Get most recent (last)
+              : null;
+        } else if (
+          subscriptionType === "Complimentary" &&
+          rowData.complimentaryData
+        ) {
+          const compRecords =
+            rowData.complimentaryData.records || rowData.complimentaryData;
+          firstRecord =
+            Array.isArray(compRecords) && compRecords.length > 0
+              ? compRecords[compRecords.length - 1]
+              : null;
         } else if (rowData.wmmData) {
           const wmmRecords = rowData.wmmData.records || rowData.wmmData;
-          firstRecord = Array.isArray(wmmRecords) && wmmRecords.length > 0
-            ? wmmRecords[wmmRecords.length - 1]  // Get most recent (last)
-            : null;
+          firstRecord =
+            Array.isArray(wmmRecords) && wmmRecords.length > 0
+              ? wmmRecords[wmmRecords.length - 1] // Get most recent (last)
+              : null;
         }
 
         // Get subscription frequency from the record's subsyear field
@@ -2665,7 +2697,9 @@ const Edit = ({ rowData, onClose, onEditSuccess, mode = "edit" }) => {
           subEndDay: enddateParts.day,
           subEndYear: enddateParts.year,
           subsclass: firstRecord.subsclass || "",
-          subscriptionFreq: firstRecord.subsyear ? String(firstRecord.subsyear) : "",
+          subscriptionFreq: firstRecord.subsyear
+            ? String(firstRecord.subsyear)
+            : "",
         }));
 
         // Set the selected subscription to the first (most recent) record
@@ -3373,10 +3407,7 @@ const Edit = ({ rowData, onClose, onEditSuccess, mode = "edit" }) => {
 
   // Handle confirmed submission from confirmation dialog
   const handleConfirmedSubmit = async () => {
-    // Prevent multiple submissions
-    if (isSubmitting) {
-      return;
-    }
+    if (submittingRef.current) return;
 
     // Final validation check for area code before submission
     if (!areaData.acode || areaData.acode.trim() === "") {
@@ -3385,18 +3416,18 @@ const Edit = ({ rowData, onClose, onEditSuccess, mode = "edit" }) => {
       return;
     }
 
+    submittingRef.current = true;
     setIsSubmitting(true);
 
     // Add timeout protection to prevent infinite loading
     const submissionTimeout = setTimeout(() => {
-      console.warn("Edit submission timeout - resetting loading state");
-      setIsSubmitting(false);
       toast({
-        title: "Submission Timeout",
-        description: "The form submission took too long. Please try again.",
+        title: "Still saving...",
+        description:
+          "This is taking a while. Please don't submit again. Check the subscription list before retrying.",
         variant: "destructive",
       });
-    }, 60000); // 60 second timeout
+    }, 60000);
 
     // Format birth date if all parts are present
     const formatBdate = () => {
@@ -3539,6 +3570,14 @@ const Edit = ({ rowData, onClose, onEditSuccess, mode = "edit" }) => {
           onClose();
           return;
         }
+
+        if (response.data.roleResults?.some((r) => r.duplicate)) {
+          toast({
+            title: "Subscription already exists",
+            description:
+              "An identical subscription was already saved, so it was not added again.",
+          });
+        }
       } catch (error) {
         console.error("Error updating client information:", error);
         clearTimeout(submissionTimeout); // Clear timeout on error
@@ -3611,6 +3650,7 @@ const Edit = ({ rowData, onClose, onEditSuccess, mode = "edit" }) => {
       (updateType === "all" || updateType === "subscriptionOnly") &&
       hasRole("WMM") &&
       validSubscriptionTypes.includes(formData.subscriptionType) &&
+      !(subscriptionMode === "add" && duplicateSubscription) &&
       hasSubscriptionData()
     ) {
       // Use modular subscription-specific data function
@@ -4003,6 +4043,7 @@ const Edit = ({ rowData, onClose, onEditSuccess, mode = "edit" }) => {
       });
     } finally {
       clearTimeout(submissionTimeout);
+      submittingRef.current = false;
       setIsSubmitting(false);
     }
   };
@@ -4137,6 +4178,11 @@ const Edit = ({ rowData, onClose, onEditSuccess, mode = "edit" }) => {
         );
         setSubscriptionValidation(validation);
         hasSubscriptionChanges = validation.isSubscriptionValid;
+        setDuplicateSubscription(
+          subscriptionMode === "add"
+            ? findExistingDuplicate(subscriptionData)
+            : null,
+        );
       } else {
         // Reset validation if no subscription data
         setSubscriptionValidation({
@@ -4146,6 +4192,7 @@ const Edit = ({ rowData, onClose, onEditSuccess, mode = "edit" }) => {
           hasWarnings: false,
           isSubscriptionValid: false,
         });
+        setDuplicateSubscription(null);
       }
 
       // Check if there are any changes to save
@@ -8264,6 +8311,8 @@ const Edit = ({ rowData, onClose, onEditSuccess, mode = "edit" }) => {
           hasRole={hasRole}
           originalData={rowData}
           subscriptionMode={subscriptionMode}
+          isSubmitting={isSubmitting}
+          duplicateSubscription={duplicateSubscription}
         />
       )}
 

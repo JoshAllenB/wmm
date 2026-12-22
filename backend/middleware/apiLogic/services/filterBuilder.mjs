@@ -236,6 +236,37 @@ function createDatePipeline(dateField, subscriptionType = "WMM") {
   return pipeline;
 }
 
+// Drops or keeps clients who have a subscription starting after the cutoff
+async function applyRenewalFilters(
+  Model,
+  clientIds,
+  advancedFilterData,
+  cutoff,
+  subscriptionType,
+) {
+  const { expiryDateRangeOnly, renewedOnly } = advancedFilterData;
+  if (
+    (!expiryDateRangeOnly && !renewedOnly) ||
+    !cutoff ||
+    clientIds.length === 0
+  ) {
+    return clientIds;
+  }
+
+  const renewed = await Model.aggregate([
+    ...createDatePipeline("subsdate", subscriptionType),
+    {
+      $match: { normalizedDate: { $gt: cutoff }, clientid: { $in: clientIds } },
+    },
+    { $group: { _id: "$clientid" } },
+  ]);
+  const renewedSet = new Set(renewed.map((c) => Number(c._id)));
+
+  return renewedOnly
+    ? clientIds.filter((id) => renewedSet.has(id))
+    : clientIds.filter((id) => !renewedSet.has(id));
+}
+
 export async function buildFilterQuery(filter, group, advancedFilterData = {}) {
   // Initialize the filter query
   const baseFilter = [];
@@ -3157,9 +3188,17 @@ async function addDateFilters(baseFilter, advancedFilterData) {
         pipeline.push({ $group: { _id: "$clientid" } });
 
         const docs = await Model.aggregate(pipeline);
-        const finalIds = docs
+        let finalIds = docs
           .map((d) => Number(d._id))
           .filter((id) => !isNaN(id));
+
+        finalIds = await applyRenewalFilters(
+          Model,
+          finalIds,
+          advancedFilterData,
+          expiryTo || expiryFrom,
+          subscriptionType,
+        );
 
         if (finalIds.length > 0) {
           baseFilter.push({ id: { $in: finalIds } });

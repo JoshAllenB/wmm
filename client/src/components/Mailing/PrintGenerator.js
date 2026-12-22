@@ -509,7 +509,7 @@ export const generateCp850RawPrintContent = (
       0x02, // ESC t 2 (PC850)
       0x1b,
       0x52,
-      0x07, // ESC R 7 (Spain)
+      0x00, // ESC R 0 (USA, keeps # @ [ ] etc. as ASCII)
     ];
   } else {
     // Standard ASCII encoding
@@ -760,7 +760,7 @@ export const generateStickerLabelRawPrintContent = (
 
   if (needsConversion) {
     raw.push(0x1b, 0x74, 0x02); // PC850
-    raw.push(0x1b, 0x52, 0x07); // Spain
+    raw.push(0x1b, 0x52, 0x00); // USA
   }
 
   // Move to initial vertical start (including fine-tune)

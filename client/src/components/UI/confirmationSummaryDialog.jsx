@@ -1,5 +1,4 @@
 /* eslint-disable no-unused-vars */
-import { useToast } from "./ShadCN/hooks/use-toast";
 
 const validSubTypes = ["WMM", "Promo", "Complimentary"];
 const ConfirmationSummaryDialog = ({
@@ -31,15 +30,40 @@ const ConfirmationSummaryDialog = ({
   hasRole = () => false,
   originalData = {},
   subscriptionMode = "edit", // "add" or "edit" - for subscription operations
+  isSubmitting = false, // True while the save request is in flight
+  duplicateSubscription = null, // Existing record identical to the one being added
 }) => {
-  const { toast } = useToast();
-
   if (!showConfirmation) return null;
 
   // Determine the actual mode - prioritize mode prop over isEditMode for clarity
   const actualMode = mode || (isEditMode ? "edit" : "add");
   const isAddMode = actualMode === "add";
   const isEditModeActual = actualMode === "edit";
+
+  // If the subscription being added already exists and there are no client
+  // changes either, there is nothing to save.
+  // The client diff also contains the subscription form fields; ignore those
+  const SUBSCRIPTION_FORM_FIELDS = [
+    "subscriptionFreq",
+    "subscriptionStart",
+    "subscriptionEnd",
+    "subStartMonth",
+    "subStartDay",
+    "subStartYear",
+    "subEndMonth",
+    "subEndDay",
+    "subEndYear",
+    "subsclass",
+    "referralid",
+    "subscriptionType",
+    "service",
+    "city",
+  ];
+  const hasClientChanges = Object.keys(previewClientDiff || {}).some(
+    (key) => !SUBSCRIPTION_FORM_FIELDS.includes(key),
+  );
+  const duplicateBlocksSave =
+    Boolean(duplicateSubscription) && !hasClientChanges;
 
   // Helper function to format date from parts
   const formatDateFromParts = (month, day, year) => {
@@ -57,18 +81,18 @@ const ConfirmationSummaryDialog = ({
     formData.subStartMonth,
     formData.subStartDay,
     formData.subStartYear,
-    roleSpecificData.subsdate || formData.subscriptionStart
+    roleSpecificData.subsdate || formData.subscriptionStart,
   );
   const endDate = chooseDate(
     formData.subEndMonth,
     formData.subEndDay,
     formData.subEndYear,
-    roleSpecificData.enddate || formData.subscriptionEnd
+    roleSpecificData.enddate || formData.subscriptionEnd,
   );
   const birthDate = formatDateFromParts(
     formData.bdateMonth,
     formData.bdateDay,
-    formData.bdateYear
+    formData.bdateYear,
   );
 
   // Helper function to check if a role has meaningful data
@@ -96,7 +120,7 @@ const ConfirmationSummaryDialog = ({
   const hasSubscriptionData = (
     subscriptionType,
     formData,
-    roleSpecificData
+    roleSpecificData,
   ) => {
     if (!subscriptionType || subscriptionType === "None") return false;
 
@@ -147,7 +171,7 @@ const ConfirmationSummaryDialog = ({
     ];
 
     return addressFields.some(
-      (field) => previewClientDiff[field] !== undefined
+      (field) => previewClientDiff[field] !== undefined,
     );
   };
 
@@ -165,28 +189,28 @@ const ConfirmationSummaryDialog = ({
             (value) =>
               value !== null &&
               value !== undefined &&
-              (typeof value !== "string" || value.trim() !== "")
+              (typeof value !== "string" || value.trim() !== ""),
           );
         case "FOM":
           return Object.values(fomData).some(
             (value) =>
               value !== null &&
               value !== undefined &&
-              (typeof value !== "string" || value.trim() !== "")
+              (typeof value !== "string" || value.trim() !== ""),
           );
         case "CAL":
           return Object.values(calData).some(
             (value) =>
               value !== null &&
               value !== undefined &&
-              (typeof value !== "string" || value.trim() !== "")
+              (typeof value !== "string" || value.trim() !== ""),
           );
         case "WMM":
           return Object.values(roleSpecificData).some(
             (value) =>
               value !== null &&
               value !== undefined &&
-              (typeof value !== "string" || value.trim() !== "")
+              (typeof value !== "string" || value.trim() !== ""),
           );
         default:
           return false;
@@ -325,34 +349,10 @@ const ConfirmationSummaryDialog = ({
     </div>
   );
 
-  // Handle the confirmed submission with toast and modal closing
+  // Edit.jsx shows the success/error toasts and closes the form itself,
+  // so the dialog only needs to trigger the save.
   const handleSubmitWithFeedback = async () => {
-    try {
-      await handleConfirmedSubmit();
-      // If we reach here, the submission was successful
-      toast({
-        title: "Success",
-        description: isEditModeActual
-          ? "Client updated successfully!"
-          : "Client added successfully!",
-      });
-      // Close the confirmation dialog after successful submission
-      setShowConfirmation(false);
-      // Immediately close the parent modal so it reliably disappears on success
-      // (parent components already reset their own state on close)
-      closeModal();
-    } catch (error) {
-      console.error("Error in handleSubmitWithFeedback:", error);
-      // Handle error case
-      toast({
-        title: "Error",
-        description: isEditModeActual
-          ? "Failed to update client. Please try again."
-          : "Failed to add client. Please try again.",
-        variant: "destructive",
-      });
-      // Don't close the dialog on error, let user retry
-    }
+    await handleConfirmedSubmit();
   };
 
   return (
@@ -369,11 +369,60 @@ const ConfirmationSummaryDialog = ({
             : "Please review the information below before submitting."}
         </p>
 
+        {/* Duplicate subscription warning - the same subscription is already saved for this client */}
+        {isEditModeActual && duplicateSubscription && (
+          <div className="mb-6 p-4 bg-red-50 rounded-lg border border-red-200">
+            <div className="flex items-center">
+              <svg
+                className="w-5 h-5 text-red-600 mr-2"
+                fill="currentColor"
+                viewBox="0 0 20 20"
+              >
+                <path
+                  fillRule="evenodd"
+                  d="M8.257 3.099c.765-1.36 2.722-1.36 3.486 0l5.58 9.92c.75 1.334-.213 2.98-1.742 2.98H4.42c-1.53 0-2.493-1.646-1.743-2.98l5.58-9.92zM11 13a1 1 0 11-2 0 1 1 0 012 0zm-1-8a1 1 0 00-1 1v3a1 1 0 002 0V6a1 1 0 00-1-1z"
+                  clipRule="evenodd"
+                />
+              </svg>
+              <h4 className="text-lg font-semibold text-red-800">
+                Subscription Already Exists
+              </h4>
+            </div>
+            <p className="text-sm text-red-700 mt-2">
+              An identical {subscriptionType} subscription is already saved for
+              this client, so it will not be added again.{" "}
+              {hasClientChanges
+                ? "Your client information changes will still be saved."
+                : "There is nothing new to save."}
+            </p>
+            <div className="mt-3 text-sm text-red-800 space-y-1">
+              <div>
+                <span className="font-semibold">Dates:</span>{" "}
+                {duplicateSubscription.subsdate || "N/A"} to{" "}
+                {duplicateSubscription.enddate || "N/A"}
+              </div>
+              {duplicateSubscription.paymtref ? (
+                <div>
+                  <span className="font-semibold">Payment Reference:</span>{" "}
+                  {duplicateSubscription.paymtref}
+                </div>
+              ) : null}
+              {duplicateSubscription.paymtamt ? (
+                <div>
+                  <span className="font-semibold">Payment Amount:</span>{" "}
+                  {duplicateSubscription.paymtamt}
+                </div>
+              ) : null}
+            </div>
+          </div>
+        )}
+
         {/* Show info banner for "Add New Subscription" mode - only for valid subscription types and WMM role */}
         {isEditModeActual &&
           subscriptionMode === "add" &&
           validSubTypes.includes(subscriptionType) &&
           selectedRole === "WMM" &&
+          !duplicateSubscription &&
           !subscriptionValidation.hasWarnings && (
             <div className="mb-6 p-4 bg-blue-50 rounded-lg border border-blue-200">
               <div className="flex items-center">
@@ -463,7 +512,7 @@ const ConfirmationSummaryDialog = ({
           !hasSubscriptionData(
             subscriptionType,
             formData,
-            roleSpecificData
+            roleSpecificData,
           ) && (
             <div className="mb-6 p-4 bg-cyan-50 rounded-lg border border-cyan-200">
               <div className="flex items-center">
@@ -487,7 +536,7 @@ const ConfirmationSummaryDialog = ({
                 updated. Existing subscriptions will remain unchanged.
               </p>
             </div>
-        )}
+          )}
 
         {/* Update Type Selection for Edit Mode */}
 
@@ -517,7 +566,7 @@ const ConfirmationSummaryDialog = ({
                     {Object.entries(subscriptionValidation.warnings).map(
                       ([field, message]) => (
                         <li key={field}>{message}</li>
-                      )
+                      ),
                     )}
                   </ul>
                 </div>
@@ -530,124 +579,122 @@ const ConfirmationSummaryDialog = ({
           {/* Personal Information */}
           {isEditModeActual && previewClientDiff ? (
             // Show only changed fields when we have a diff (edit mode)
-            (
-              (() => {
-                const hasPersonalChanges = [
-                  "title",
-                  "fname",
-                  "mname",
-                  "lname",
-                  "sname",
-                  "bdate",
-                  "company",
-                  "spack",
-                  "rts",
-                  "rtsCount",
-                  "type",
-                  "group",
-                ].some((f) => previewClientDiff[f] !== undefined);
-                if (!hasPersonalChanges) return null;
-                return (
-                  <>
-                    <SectionHeader title="Personal Information" />
-                    {previewClientDiff.title !== undefined && (
-                      <FieldDisplay
-                        label="Title"
-                        value={previewClientDiff.title}
-                        isChanged={true}
-                        oldValue={originalData.title}
-                      />
-                    )}
-                    {previewClientDiff.fname !== undefined && (
-                      <FieldDisplay
-                        label="First Name"
-                        value={previewClientDiff.fname}
-                        isChanged={true}
-                        oldValue={originalData.fname}
-                      />
-                    )}
-                    {previewClientDiff.mname !== undefined && (
-                      <FieldDisplay
-                        label="Middle Name"
-                        value={previewClientDiff.mname}
-                        isChanged={true}
-                        oldValue={originalData.mname}
-                      />
-                    )}
-                    {previewClientDiff.lname !== undefined && (
-                      <FieldDisplay
-                        label="Last Name"
-                        value={previewClientDiff.lname}
-                        isChanged={true}
-                        oldValue={originalData.lname}
-                      />
-                    )}
-                    {previewClientDiff.sname !== undefined && (
-                      <FieldDisplay
-                        label="Suffix"
-                        value={previewClientDiff.sname}
-                        isChanged={true}
-                        oldValue={originalData.sname}
-                      />
-                    )}
-                    {previewClientDiff.bdate !== undefined && (
-                      <FieldDisplay
-                        label="Birth Date"
-                        value={previewClientDiff.bdate}
-                        isChanged={true}
-                        oldValue={originalData.bdate}
-                      />
-                    )}
-                    {previewClientDiff.company !== undefined && (
-                      <FieldDisplay
-                        label="Company"
-                        value={previewClientDiff.company}
-                        isChanged={true}
-                        oldValue={originalData.company}
-                      />
-                    )}
-                    {previewClientDiff.spack !== undefined && (
-                      <FieldDisplay
-                        label="Special Package (SPACK)"
-                        value={previewClientDiff.spack ? "Yes" : "No"}
-                        isChanged={true}
-                        oldValue={originalData.spack ? "Yes" : "No"}
-                      />
-                    )}
-                    {previewClientDiff.rts !== undefined && (
-                      <FieldDisplay
-                        label="Return to Sender (RTS)"
-                        value={previewClientDiff.rts ? "Yes" : "No"}
-                        isChanged={true}
-                        oldValue={originalData.rts ? "Yes" : "No"}
-                      />
-                    )}
-                    {previewClientDiff.rtsCount !== undefined && (
-                      <FieldDisplay
-                        label="RTS Count"
-                        value={previewClientDiff.rtsCount}
-                        isChanged={true}
-                        oldValue={originalData.rtsCount}
-                      />
-                    )}
-                    {previewClientDiff.type !== undefined && (
-                      <FieldDisplay
-                        label="Type"
-                        value={previewClientDiff.type}
-                        isChanged={true}
-                      />
-                    )}
-                    {previewClientDiff.group !== undefined && (
-                      <FieldDisplay
-                        label="Group"
-                        value={previewClientDiff.group}
-                        isChanged={true}
-                      />
-                    )}
-                  </>
-                );
-              })()
-            )
+            (() => {
+              const hasPersonalChanges = [
+                "title",
+                "fname",
+                "mname",
+                "lname",
+                "sname",
+                "bdate",
+                "company",
+                "spack",
+                "rts",
+                "rtsCount",
+                "type",
+                "group",
+              ].some((f) => previewClientDiff[f] !== undefined);
+              if (!hasPersonalChanges) return null;
+              return (
+                <>
+                  <SectionHeader title="Personal Information" />
+                  {previewClientDiff.title !== undefined && (
+                    <FieldDisplay
+                      label="Title"
+                      value={previewClientDiff.title}
+                      isChanged={true}
+                      oldValue={originalData.title}
+                    />
+                  )}
+                  {previewClientDiff.fname !== undefined && (
+                    <FieldDisplay
+                      label="First Name"
+                      value={previewClientDiff.fname}
+                      isChanged={true}
+                      oldValue={originalData.fname}
+                    />
+                  )}
+                  {previewClientDiff.mname !== undefined && (
+                    <FieldDisplay
+                      label="Middle Name"
+                      value={previewClientDiff.mname}
+                      isChanged={true}
+                      oldValue={originalData.mname}
+                    />
+                  )}
+                  {previewClientDiff.lname !== undefined && (
+                    <FieldDisplay
+                      label="Last Name"
+                      value={previewClientDiff.lname}
+                      isChanged={true}
+                      oldValue={originalData.lname}
+                    />
+                  )}
+                  {previewClientDiff.sname !== undefined && (
+                    <FieldDisplay
+                      label="Suffix"
+                      value={previewClientDiff.sname}
+                      isChanged={true}
+                      oldValue={originalData.sname}
+                    />
+                  )}
+                  {previewClientDiff.bdate !== undefined && (
+                    <FieldDisplay
+                      label="Birth Date"
+                      value={previewClientDiff.bdate}
+                      isChanged={true}
+                      oldValue={originalData.bdate}
+                    />
+                  )}
+                  {previewClientDiff.company !== undefined && (
+                    <FieldDisplay
+                      label="Company"
+                      value={previewClientDiff.company}
+                      isChanged={true}
+                      oldValue={originalData.company}
+                    />
+                  )}
+                  {previewClientDiff.spack !== undefined && (
+                    <FieldDisplay
+                      label="Special Package (SPACK)"
+                      value={previewClientDiff.spack ? "Yes" : "No"}
+                      isChanged={true}
+                      oldValue={originalData.spack ? "Yes" : "No"}
+                    />
+                  )}
+                  {previewClientDiff.rts !== undefined && (
+                    <FieldDisplay
+                      label="Return to Sender (RTS)"
+                      value={previewClientDiff.rts ? "Yes" : "No"}
+                      isChanged={true}
+                      oldValue={originalData.rts ? "Yes" : "No"}
+                    />
+                  )}
+                  {previewClientDiff.rtsCount !== undefined && (
+                    <FieldDisplay
+                      label="RTS Count"
+                      value={previewClientDiff.rtsCount}
+                      isChanged={true}
+                      oldValue={originalData.rtsCount}
+                    />
+                  )}
+                  {previewClientDiff.type !== undefined && (
+                    <FieldDisplay
+                      label="Type"
+                      value={previewClientDiff.type}
+                      isChanged={true}
+                    />
+                  )}
+                  {previewClientDiff.group !== undefined && (
+                    <FieldDisplay
+                      label="Group"
+                      value={previewClientDiff.group}
+                      isChanged={true}
+                    />
+                  )}
+                </>
+              );
+            })()
           ) : (
             // Show all available fields (add mode or edit mode without diff)
             <>
@@ -928,12 +975,14 @@ const ConfirmationSummaryDialog = ({
           )}
 
           {/* Subscription Information - Show if subscriptionType exists and has meaningful data */}
-          {hasSubscriptionData(
-            subscriptionType,
-            formData,
-            roleSpecificData
-          ) &&
-            !(isEditModeActual && subscriptionMode === "add" && subscriptionValidation.hasWarnings) && (
+          {/* Hidden when the subscription is a duplicate, since it will not be saved */}
+          {hasSubscriptionData(subscriptionType, formData, roleSpecificData) &&
+            !duplicateSubscription &&
+            !(
+              isEditModeActual &&
+              subscriptionMode === "add" &&
+              subscriptionValidation.hasWarnings
+            ) && (
               <>
                 <SectionHeader
                   title={`${subscriptionType} Subscription ${
@@ -1016,7 +1065,9 @@ const ConfirmationSummaryDialog = ({
                     {subscriptionType === "Promo" && (
                       <FieldDisplay
                         label="Referral ID"
-                        value={formData.referralid || roleSpecificData.referralid}
+                        value={
+                          formData.referralid || roleSpecificData.referralid
+                        }
                         required={true}
                         isChanged={
                           originalData.referralid !==
@@ -1073,7 +1124,9 @@ const ConfirmationSummaryDialog = ({
                     {subscriptionType === "Promo" && (
                       <FieldDisplay
                         label="Referral ID"
-                        value={formData.referralid || roleSpecificData.referralid}
+                        value={
+                          formData.referralid || roleSpecificData.referralid
+                        }
                         required={true}
                         showIfEmpty={false}
                       />
@@ -1377,16 +1430,26 @@ const ConfirmationSummaryDialog = ({
           <button
             type="button"
             onClick={() => setShowConfirmation(false)}
-            className="px-4 py-2 text-gray-700 bg-gray-200 hover:bg-gray-300 rounded-md text-base"
+            disabled={isSubmitting}
+            className="px-4 py-2 text-gray-700 bg-gray-200 hover:bg-gray-300 rounded-md text-base disabled:opacity-50 disabled:cursor-not-allowed"
           >
             Back to Edit
           </button>
           <button
             type="button"
             onClick={handleSubmitWithFeedback}
-            className="px-4 py-2 text-white bg-green-600 hover:bg-green-700 rounded-md text-base"
+            disabled={isSubmitting || duplicateBlocksSave}
+            className="px-4 py-2 text-white bg-green-600 hover:bg-green-700 rounded-md text-base disabled:opacity-50 disabled:cursor-not-allowed"
           >
-            {isEditModeActual ? "Confirm Update" : "Confirm Submission"}
+            {isSubmitting
+              ? "Saving..."
+              : duplicateSubscription
+                ? hasClientChanges
+                  ? "Save Client Changes Only"
+                  : "Nothing to Save"
+                : isEditModeActual
+                  ? "Confirm Update"
+                  : "Confirm Submission"}
           </button>
         </div>
       </div>
